@@ -246,6 +246,6 @@ Dockerfile.submission与compose.submission.yaml目前是部署草案，未构建
 
 [GitHub 仓库首页](https://github.com/guojianyu0806/research-workspace) · [v6 冻结源码](https://github.com/guojianyu0806/research-workspace/tree/3b4d6676f269fcbac58a3f792f72182cd509df62) · [完整提交历史](https://github.com/guojianyu0806/research-workspace/commits/)
 
-第 5 项填写完整作品目录的网盘分享链接及适用的提取码。第 6 项直接上传 v6 作品介绍 PDF。第 7 项填写 v5 视频的公开视频平台链接，视频记录 064dc58 上的实际操作。应用公网地址待部署后提供。
+第 5 项填写完整作品目录的网盘分享链接及适用的提取码。第 6 项直接上传 v6 作品介绍 PDF。第 7 项填写 v6 补录版的公开视频平台链接。成片约 6 分 35 秒，原 v5 实录基线为 064dc58。02:26 起补录 3b4d667 的真实 Flash 历史任务，展示固定版本追问、工具回执、逐条审核和原文定位。应用公网地址待部署后提供。
 
 验收所用公开论文可按 arXiv 编号获取，模型权重与本地数据按源码运行说明准备。
