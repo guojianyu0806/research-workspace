@@ -478,6 +478,9 @@
     let alive = true;
     let requestSequence = 0;
     let graph = null;
+    let mode = "2d";
+    let spatialAvailable = false;
+    let spatial = null;
     let selectedNode = null;
     let selectedEdge = null;
     let zoom = 1;
@@ -493,22 +496,34 @@
     const layout = node("div", "ex-graph-layout");
     const visual = node("div", "ex-graph-visual");
     const toolbar = node("div", "ex-graph-toolbar");
+    const modeSwitch = node("div", "ex-graph-view-switch");
+    modeSwitch.setAttribute("role", "group");
+    modeSwitch.setAttribute("aria-label", "图谱视图");
+    const planarButton = button("平面", () => switchMode("2d"), "ex-graph-mode-button");
+    const spatialButton = button("3D", () => switchMode("3d"), "ex-graph-mode-button");
+    planarButton.dataset.graphView = "2d";
+    spatialButton.dataset.graphView = "3d";
+    modeSwitch.append(planarButton, spatialButton);
     const zoomLabel = node("span", "", "100%");
     const smaller = button("−", () => setZoom(zoom / 1.25), "ex-zoom-button");
     const larger = button("+", () => setZoom(zoom * 1.25), "ex-zoom-button");
     smaller.setAttribute("aria-label", "缩小图谱"); larger.setAttribute("aria-label", "放大图谱");
-    toolbar.append(smaller, zoomLabel, larger, button("复位", () => { zoom = 1; pan = { x: 0, y: 0 }; transform(); }, "ex-text-button"));
+    const reset = button("复位", resetView, "ex-text-button");
+    toolbar.append(modeSwitch, smaller, zoomLabel, larger, reset);
     const graphHost = node("div", "ex-graph-host");
+    const modeHint = node("p", "ex-graph-mode-hint");
+    modeHint.setAttribute("role", "status");
     const legend = node("div", "ex-graph-legend");
     legend.append(node("span", "ex-legend-local", "本地原文"), node("span", "ex-legend-external", "外部书目"), node("span", "", "节点大小：局域 PageRank"));
-    visual.append(toolbar, graphHost, legend);
+    visual.append(toolbar, graphHost, modeHint, legend);
     const aside = node("aside", "ex-graph-details");
     const detail = node("div", "ex-graph-selection");
     const method = node("details", "ex-method");
     method.open = true;
     method.append(node("summary", "", "如何理解这个图谱"));
     const methodText = node("div");
-    method.append(methodText);
+    const layoutDescription = node("p");
+    method.append(methodText, layoutDescription);
     const unresolved = node("details", "ex-unresolved");
     aside.append(detail, method, unresolved);
     layout.append(visual, aside);
@@ -590,28 +605,56 @@
       }
     }
     function scheduleTypography() {
-      if (!alive || typographyFrame) return;
+      if (!alive || !svg || typographyFrame) return;
       typographyFrame = requestAnimationFrame(() => { typographyFrame = 0; updateTypography(); });
     }
     const graphResizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleTypography) : null;
     graphResizeObserver?.observe(graphHost);
     if (!graphResizeObserver) window.addEventListener("resize", scheduleTypography);
 
+    function updateModeControls() {
+      shell.dataset.graphMode = mode;
+      modeSwitch.dataset.graphMode = mode;
+      planarButton.setAttribute("aria-pressed", String(mode === "2d"));
+      spatialButton.setAttribute("aria-pressed", String(mode === "3d"));
+      spatialButton.disabled = !spatialAvailable;
+      modeHint.hidden = !graph?.nodes.length;
+      modeHint.textContent = mode === "3d"
+        ? "拖动空白区域或用方向键旋转，使用滚轮或按钮缩放。点击节点或连线查看原文依据。"
+        : "拖动空白区域平移。使用滚轮或按钮缩放。";
+      const explanation = mode === "3d" ? graph.scene.method?.explanation : "图上距离仅用于排布。";
+      layoutDescription.textContent = `圈内数字为当前图的 PageRank 排名。${explanation || ""}`;
+    }
+    function updateZoomControls() {
+      const active = Boolean(viewport || spatial);
+      zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+      smaller.disabled = !active || zoom <= .4;
+      larger.disabled = !active || zoom >= 4;
+      reset.disabled = !active;
+    }
     function transform() {
       if (!alive) return;
       viewport?.setAttribute("transform", `translate(${pan.x} ${pan.y}) scale(${zoom})`);
-      zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
-      smaller.disabled = !viewport || zoom <= .4;
-      larger.disabled = !viewport || zoom >= 4;
+      updateZoomControls();
       updateTypography();
       scheduleTypography();
     }
     function setZoom(next, point = { x: 500, y: 350 }) {
-      if (!viewport) return;
       next = Math.min(4, Math.max(.4, next));
+      if (spatial) {
+        spatial.setZoom(next);
+        return;
+      }
+      if (!viewport) return;
       pan = { x: point.x - (point.x - pan.x) * next / zoom, y: point.y - (point.y - pan.y) * next / zoom };
       zoom = next;
       transform();
+    }
+    function resetView() {
+      zoom = 1;
+      pan = { x: 0, y: 0 };
+      if (spatial) spatial.reset();
+      else transform();
     }
     function pointer(event) {
       const point = svg.createSVGPoint();
@@ -619,12 +662,17 @@
       return point.matrixTransform(svg.getScreenCTM().inverse());
     }
     function highlightSelection() {
-      svg?.querySelectorAll(".ex-network-node").forEach((item) => {
+      if (spatial) {
+        spatial.setSelection(selectedNode, selectedEdge?.id ?? null);
+        return;
+      }
+      if (!svg) return;
+      svg.querySelectorAll(".ex-network-node").forEach((item) => {
         const active = item.dataset.nodeId === selectedNode || (selectedEdge && [selectedEdge.source, selectedEdge.target].includes(item.dataset.nodeId));
         item.classList.toggle("is-selected", Boolean(active));
         item.setAttribute("aria-pressed", String(Boolean(active)));
       });
-      svg?.querySelectorAll(".ex-network-edge").forEach((item) => item.classList.toggle("is-selected", item.dataset.edgeId === selectedEdge?.id));
+      svg.querySelectorAll(".ex-network-edge").forEach((item) => item.classList.toggle("is-selected", item.dataset.edgeId === selectedEdge?.id));
       typographyKey = "";
       updateTypography();
       scheduleTypography();
@@ -673,17 +721,60 @@
         });
         if (!connections.length) detail.append(node("p", "ex-muted", "当前集合中尚无已确认引用关系，不能据此认定其没有学术影响。"));
       } else {
-        detail.append(node("span", "ex-kicker", "FOLLOW THE EVIDENCE"), node("h3", "", "选择一个节点或一条连线"), node("p", "ex-muted", "这里会显示文献、引用方向和可定位的原文依据。拖动空白区域平移，使用滚轮或按钮缩放。"));
+        detail.append(node("span", "ex-kicker", "FOLLOW THE EVIDENCE"), node("h3", "", "选择一个节点或一条连线"), node("p", "ex-muted", "这里会显示文献、引用方向和可定位的原文依据。"));
       }
     }
 
-    function drawGraph() {
+    function clearGraphView() {
+      spatial?.destroy();
+      spatial = null;
+      svg = null;
+      viewport = null;
+      drag = null;
       graphText = [];
       typographyKey = "";
+      cancelAnimationFrame(typographyFrame);
+      typographyFrame = 0;
+    }
+    function switchMode(next) {
+      if (next === mode || (next === "3d" && !spatialAvailable)) return;
+      mode = next;
+      drawGraph();
+    }
+    function drawGraph() {
+      clearGraphView();
+      zoom = 1;
+      pan = { x: 0, y: 0 };
+      updateModeControls();
+      if (mode === "3d") {
+        try {
+          spatial = window.ResearchGraph3D.mount(graphHost, {
+            graph,
+            onNode: openNode,
+            onEdge: openEdge,
+            onZoom(value) {
+              zoom = value;
+              updateZoomControls();
+            },
+          });
+          highlightSelection();
+          updateZoomControls();
+          return;
+        } catch {
+          clearGraphView();
+          spatialAvailable = false;
+          mode = "2d";
+          updateModeControls();
+          modeHint.textContent = "3D 视图暂时无法打开，已切回平面视图。";
+        }
+      }
+      drawPlanarGraph();
+    }
+    function drawPlanarGraph() {
       if (!graph.nodes.length) {
-        viewport = null; svg = null; transform();
+        updateZoomControls();
         empty(graphHost, "尚无可构建图谱的文献", "先导入并解析论文，再更新引用图谱。没有依据的关系不会被自动补成连线。");
-        renderDetail(); return;
+        return;
       }
       svg = svgNode("svg", { viewBox: "0 0 1000 700", class: "ex-network-svg", "aria-label": "可交互的局域论文引用图谱" });
       const defs = svgNode("defs");
@@ -751,7 +842,7 @@
       });
       const stopDrag = (event) => { if (drag?.pointerId === event.pointerId) { drag = null; svg.classList.remove("is-dragging"); if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId); } };
       svg.addEventListener("pointerup", stopDrag); svg.addEventListener("pointercancel", stopDrag);
-      graphHost.replaceChildren(svg); transform(); renderDetail();
+      graphHost.replaceChildren(svg); transform(); highlightSelection();
     }
 
     async function refresh() {
@@ -761,17 +852,25 @@
       notice.show("");
       try {
         const ids = typeof selectedIds === "function" ? selectedIds() : selectedIds;
-        const params = new URLSearchParams();
+        const params = new URLSearchParams({ layout: "3d" });
         (Array.isArray(ids) ? ids : []).forEach((id) => params.append("document_id", id));
-        const result = await api(`/api/graph${params.size ? `?${params}` : ""}`);
+        const result = await api(`/api/graph?${params}`);
         if (!alive || request !== requestSequence) return;
         graph = result;
         graph.nodes = graph.nodes || []; graph.edges = graph.edges || [];
-        selectedNode = null; selectedEdge = null; zoom = 1; pan = { x: 0, y: 0 };
+        const positions = graph.scene?.positions;
+        spatialAvailable = typeof window.ResearchGraph3D?.mount === "function" && graph.nodes.length > 0 &&
+          graph.nodes.every(({ id }) => {
+            const point = positions?.[id];
+            return Array.isArray(point) && point.length === 3 &&
+              point.every((coordinate) => Number.isFinite(coordinate) && Math.abs(coordinate) <= 1);
+          });
+        if (!spatialAvailable) mode = "2d";
+        selectedNode = null; selectedEdge = null;
         const localCount = graph.nodes.filter((item) => item.kind === "local_document").length;
         const externalCount = graph.nodes.length - localCount;
         scope.textContent = `${localCount} 篇本地文献 · ${externalCount} 个外部书目 · ${graph.edges.length} 条已确认引用 · ${date(graph.generated_at)}`;
-        methodText.replaceChildren(node("p", "", graph.method?.direction || "A → B 表示 A 的参考书目引用 B。"), node("p", "", graph.method?.explanation || "中心性只反映当前文献集合。"), node("p", "", "圈内数字为当前图的 PageRank 排名。布局仅为便于阅读，不表示时间、研究质量或主题距离。"));
+        methodText.replaceChildren(node("p", "", graph.method?.direction || "A → B 表示 A 的参考书目引用 B。"), node("p", "", graph.method?.explanation || "中心性只反映当前文献集合。"));
         unresolved.replaceChildren(node("summary", "", `尚未确认的关系 · ${graph.unresolved_count || 0}`));
         if ((graph.unresolved_count || 0) > (graph.unresolved?.length || 0)) unresolved.append(node("p", "ex-muted", `仅展示前 ${graph.unresolved.length} 条未确认记录。`));
         (graph.unresolved || []).forEach((item) => {
@@ -784,6 +883,7 @@
           unresolved.append(box);
         });
         drawGraph();
+        renderDetail();
       } catch (error) {
         if (alive && request === requestSequence) {
           notice.show(error.message, true);
@@ -792,12 +892,13 @@
       } finally { if (alive && request === requestSequence) { rebuild.disabled = false; rebuild.textContent = "更新引用图谱"; } }
     }
     empty(graphHost, "正在核对参考书目", "只对有原文依据的引用关系连线。");
+    updateModeControls();
+    updateZoomControls();
     const controller = { refresh, destroy() {
-      alive = false; requestSequence += 1; drag = null;
+      alive = false; requestSequence += 1;
       graphResizeObserver?.disconnect();
       if (!graphResizeObserver) window.removeEventListener("resize", scheduleTypography);
-      cancelAnimationFrame(typographyFrame);
-      typographyFrame = 0; graphText = [];
+      clearGraphView();
     } };
     mounted.set(container, controller);
     controller.ready = refresh();
