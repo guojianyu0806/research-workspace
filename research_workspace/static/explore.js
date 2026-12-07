@@ -621,7 +621,8 @@
       modeHint.hidden = !graph?.nodes.length;
       modeHint.textContent = mode === "3d"
         ? "拖动空白区域或用方向键旋转，使用滚轮或按钮缩放。点击节点或连线查看原文依据。"
-        : "拖动空白区域平移。使用滚轮或按钮缩放。";
+        : spatialAvailable ? "拖动空白区域平移。使用滚轮或按钮缩放。"
+          : "当前可使用平面图谱。拖动平移，使用滚轮或按钮缩放。";
       const explanation = mode === "3d" ? graph.scene.method?.explanation : "图上距离仅用于排布。";
       layoutDescription.textContent = `圈内数字为当前图的 PageRank 排名。${explanation || ""}`;
     }
@@ -672,16 +673,22 @@
         item.classList.toggle("is-selected", Boolean(active));
         item.setAttribute("aria-pressed", String(Boolean(active)));
       });
-      svg.querySelectorAll(".ex-network-edge").forEach((item) => item.classList.toggle("is-selected", item.dataset.edgeId === selectedEdge?.id));
+      svg.querySelectorAll(".ex-network-edge").forEach((item) => {
+        const active = item.dataset.edgeId === selectedEdge?.id;
+        item.classList.toggle("is-selected", active);
+        item.setAttribute("aria-pressed", String(active));
+      });
       typographyKey = "";
       updateTypography();
       scheduleTypography();
     }
     function openEdge(edge) {
+      if (!selectedEdge && !selectedNode) method.open = false;
       selectedEdge = edge; selectedNode = null;
       highlightSelection(); renderDetail();
     }
     function openNode(identifier) {
+      if (!selectedEdge && !selectedNode) method.open = false;
       selectedNode = identifier; selectedEdge = null;
       highlightSelection(); renderDetail();
     }
@@ -800,6 +807,7 @@
         positions.set(paper.id, { x, y, radius: 13 + Math.sqrt(Number(paper.pagerank || 0) / maxScore) * 21 });
       });
       if (ring > 2) { zoom = Math.max(.4, 300 / (200 + (ring - 1) * 145)); pan = { x: 500 * (1 - zoom), y: 350 * (1 - zoom) }; }
+      const titles = new Map(graph.nodes.map(({ id, title }) => [id, title]));
       graph.edges.forEach((edge) => {
         const source = positions.get(edge.source); const target = positions.get(edge.target);
         if (!source || !target) return;
@@ -809,7 +817,8 @@
         const x1 = target.x - dx / distance * (target.radius + 4); const y1 = target.y - dy / distance * (target.radius + 4);
         const mx = (x0 + x1) / 2 - dy / distance * 12; const my = (y0 + y1) / 2 + dx / distance * 12;
         const d = `M ${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}`;
-        const group = svgNode("g", { class: "ex-network-edge", tabindex: 0, role: "button", "aria-label": "查看引用依据" });
+        const label = `查看引用依据：${titles.get(edge.source)} → ${titles.get(edge.target)}`;
+        const group = svgNode("g", { class: "ex-network-edge", tabindex: 0, role: "button", "aria-label": label });
         group.dataset.edgeId = edge.id;
         group.append(svgNode("path", { d, class: "ex-edge-hit" }), svgNode("path", { d, class: "ex-edge-line", "marker-end": `url(#${uid}-arrow)` }));
         group.addEventListener("click", () => openEdge(edge));

@@ -1,0 +1,1124 @@
+/* 研序国赛版 · 引用图谱视觉层级与微动效增强层
+ * 建议在 index.html 中置于 modern-theme.css 之后加载。
+ * 严格限定作用域于 .explore-graph，复用全站现代主题色板与动效节奏，
+ * 不改动 2D/3D SVG 坐标几何与原文定位交互语义。
+ */
+
+.explore-graph {
+  --ng-ink: var(--ink, #1c2740);
+  --ng-muted: var(--muted, #59677e);
+  --ng-paper: var(--paper, #ffffff);
+  --ng-surface: var(--surface, #f8f9fd);
+  --ng-tint: var(--section-tint, #eef2f9);
+  --ng-line: var(--line, #dce2ed);
+  --ng-accent: var(--primary, #315ce6);
+  --ng-accent-hover: var(--primary-hover, #2449c5);
+  --ng-accent-soft: var(--primary-soft, #eaf0ff);
+  --ng-accent-line: var(--accent-line, #a5b9f5);
+  --ng-ready: var(--ready, #08776d);
+  --ng-ready-soft: var(--ready-soft, #e8f6f2);
+  --ng-evidence: var(--evidence, #8c581b);
+  --ng-evidence-strong: #703f0c;
+  --ng-evidence-soft: var(--evidence-soft, #fff6e7);
+  --ng-evidence-line: #dfc097;
+  --ng-radius: var(--panel-radius, 14px);
+  --ng-shadow: var(--panel-shadow, 0 3px 12px #233d7010);
+  --ng-duration: var(--selection-duration, 220ms);
+  --ng-ease: var(--selection-easing, cubic-bezier(.2, 0, 0, 1));
+}
+
+/* ==========================================================================
+   1. 顶栏操作反馈与语料范围状态条
+   ========================================================================== */
+
+.explore-graph > .ex-heading .ex-button.ex-primary {
+  transition: background-color 150ms ease, border-color 150ms ease,
+              box-shadow 160ms ease, transform 90ms ease;
+}
+
+.explore-graph > .ex-heading .ex-button.ex-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(49, 92, 230, 0.24);
+}
+
+.explore-graph > .ex-heading .ex-button.ex-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+  box-shadow: 0 2px 5px rgba(49, 92, 230, 0.18);
+}
+
+.explore-graph .ex-graph-scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  margin: 0 0 18px;
+  background: var(--ng-paper);
+  border: 1px solid var(--ng-line);
+  border-left: 3px solid var(--ng-accent);
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(35, 61, 112, 0.05);
+  color: var(--ng-ink);
+  font-size: 14px;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.explore-graph .ex-graph-scope::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--ng-ready);
+  box-shadow: 0 0 0 3px var(--ng-ready-soft);
+}
+
+/* ==========================================================================
+   2. 主次双栏布局与右栏粘性阅读体验
+   ========================================================================== */
+
+.explore-graph .ex-graph-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+.explore-graph .ex-graph-visual {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ng-line);
+  border-radius: var(--ng-radius);
+  box-shadow: 0 6px 20px rgba(28, 39, 64, 0.06);
+  background: var(--ng-paper);
+}
+
+.explore-graph .ex-graph-details {
+  background: var(--ng-paper);
+  border: 1px solid var(--ng-line);
+  border-radius: var(--ng-radius);
+  box-shadow: var(--ng-shadow);
+  padding: 20px;
+}
+
+@container (min-width: 1001px) {
+  .explore-graph .ex-graph-details {
+    position: sticky;
+    top: 16px;
+    max-height: max(540px, calc(100dvh - 148px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* ==========================================================================
+   3. 图谱工具栏：平面 / 3D 分段切换 + 缩放复位微交互
+   ========================================================================== */
+
+.explore-graph .ex-graph-toolbar {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: calc(100% - 28px);
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--ng-line);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(28, 39, 64, 0.08);
+  color: var(--ng-muted);
+}
+
+.explore-graph .ex-graph-visual:has(.ex-graph-host > .ex-empty) .ex-graph-toolbar {
+  display: none;
+}
+
+/* 分段模式切换器：纯 CSS 滑块与 navigation-motion 保持同曲线 */
+.explore-graph .ex-graph-view-switch {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(56px, 1fr));
+  align-items: center;
+  padding: 3px;
+  margin-right: 6px;
+  border-radius: 9px;
+  background: var(--ng-tint);
+  border: 1px solid var(--ng-line);
+  flex-shrink: 0;
+}
+
+.explore-graph .ex-graph-view-switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 6px;
+  background: var(--ng-paper);
+  border: 1px solid var(--ng-accent-line);
+  box-shadow: 0 2px 6px rgba(49, 92, 230, 0.14);
+  z-index: 0;
+  pointer-events: none;
+  transform: translateX(0);
+  transition: transform var(--ng-duration) var(--ng-ease), box-shadow 160ms ease;
+}
+
+.explore-graph .ex-graph-view-switch[data-graph-mode="3d"]::before {
+  transform: translateX(100%);
+}
+
+/* 若后续接入 navigation-motion.js 的共享指示器，自动避让纯 CSS 滑块 */
+.explore-graph .ex-graph-view-switch[data-motion-ready]::before {
+  display: none;
+}
+
+.explore-graph .ex-graph-view-switch > .selection-indicator {
+  border-radius: 6px;
+  background: var(--ng-paper);
+  border: 1px solid var(--ng-accent-line);
+  box-shadow: 0 2px 6px rgba(49, 92, 230, 0.14);
+}
+
+.explore-graph .ex-graph-mode-button[data-graph-view] {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ng-muted);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease, transform 80ms ease;
+}
+
+.explore-graph .ex-graph-mode-button[data-graph-view]:hover:not(:disabled):not([aria-pressed="true"]) {
+  color: var(--ng-ink);
+}
+
+.explore-graph .ex-graph-mode-button[data-graph-view][aria-pressed="true"] {
+  color: var(--ng-accent);
+  font-weight: 700;
+}
+
+.explore-graph .ex-graph-mode-button[data-graph-view]:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.explore-graph .ex-graph-mode-button[data-graph-view]:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ng-muted);
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.explore-graph .ex-graph-mode-button[data-graph-view]:focus-visible {
+  outline: 2px solid var(--ng-accent);
+  outline-offset: 2px;
+}
+
+/* 缩放按钮、比例读数与复位操作 */
+.explore-graph .ex-zoom-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ng-ink);
+  transition: background-color 140ms ease, border-color 140ms ease,
+              color 140ms ease, transform 80ms ease;
+}
+
+.explore-graph .ex-zoom-button:hover:not(:disabled) {
+  background: var(--ng-accent-soft);
+  border-color: var(--ng-accent-line);
+  color: var(--ng-accent);
+}
+
+.explore-graph .ex-zoom-button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.explore-graph .ex-zoom-button:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ng-muted);
+  opacity: 0.38;
+  cursor: default;
+}
+
+.explore-graph .ex-zoom-button:focus-visible {
+  outline: 2px solid var(--ng-accent);
+  outline-offset: 2px;
+}
+
+.explore-graph .ex-graph-toolbar > span {
+  min-width: 46px;
+  text-align: center;
+  font-family: var(--utility, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ng-ink);
+  user-select: none;
+}
+
+.explore-graph .ex-graph-toolbar > .ex-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 11px;
+  margin-left: 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--ng-accent);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease,
+              color 140ms ease, transform 80ms ease;
+}
+
+.explore-graph .ex-graph-toolbar > .ex-text-button:hover:not(:disabled) {
+  background: var(--ng-accent-soft);
+  border-color: var(--ng-accent-line);
+  text-decoration: none;
+}
+
+.explore-graph .ex-graph-toolbar > .ex-text-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.explore-graph .ex-graph-toolbar > .ex-text-button:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ng-muted);
+  opacity: 0.44;
+  cursor: default;
+}
+
+.explore-graph .ex-graph-toolbar > .ex-text-button:focus-visible {
+  outline: 2px solid var(--ng-accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   4. 主视觉舞台：2D 制图纸底纹 vs 3D 透视景深舞台
+   ========================================================================== */
+
+.explore-graph .ex-graph-host {
+  position: relative;
+  min-height: 540px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ng-paper);
+  background-image: radial-gradient(#d1dbe9 1.1px, transparent 1.1px);
+  background-size: 22px 22px;
+  transition: background-color 240ms ease;
+}
+
+.explore-graph[data-graph-mode="3d"] .ex-graph-host {
+  background-color: #f1f6fc;
+  background-image:
+    radial-gradient(ellipse 76% 58% at 50% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(242, 247, 253, 0.88) 56%, rgba(226, 236, 248, 0.94) 100%),
+    linear-gradient(180deg, #f8fbff 0%, #eaf1fa 100%);
+  background-size: 100% 100%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85),
+              inset 0 -18px 28px rgba(28, 39, 64, 0.035);
+}
+
+.explore-graph .ex-graph-host:has(> .ex-empty) {
+  min-height: 0;
+  background: var(--ng-paper);
+  box-shadow: none;
+}
+
+@keyframes ng-stage-enter {
+  from {
+    opacity: 0.86;
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.explore-graph .ex-network-svg {
+  min-height: 540px;
+  max-height: 760px;
+  transform-origin: center center;
+  animation: ng-stage-enter 240ms var(--ng-ease) both;
+}
+
+.explore-graph .ex-network-svg:focus-visible,
+.explore-graph .ex-graph-3d:focus-visible {
+  outline: 2px solid var(--ng-accent);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px rgba(49, 92, 230, 0.16);
+}
+
+/* ==========================================================================
+   5. 3D 透视图谱（.ex-graph-3d）交互、焦点与标签可读性
+   ========================================================================== */
+
+.explore-graph .ex-graph-3d .ex-spatial-node,
+.explore-graph .ex-graph-3d .ex-spatial-edge {
+  cursor: pointer;
+  outline: none;
+}
+
+/* 仅对光晕与描边宽度过渡，绝不对 r / transform / d 过渡以保持拖拽 60fps */
+.explore-graph .ex-graph-3d .ex-spatial-ball {
+  transition: filter 160ms ease, stroke-width 160ms ease;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-node:hover .ex-spatial-ball {
+  stroke-width: 2.2px;
+  filter: drop-shadow(0 4px 9px rgba(22, 69, 99, 0.28));
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-node:focus-visible .ex-spatial-ball {
+  stroke: var(--ng-accent);
+  stroke-width: 2.8px;
+  filter: drop-shadow(0 0 8px rgba(49, 92, 230, 0.48));
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"] .ex-spatial-ball {
+  stroke-width: 2.5px;
+  filter: drop-shadow(0 0 11px rgba(182, 104, 45, 0.42));
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"]:focus-visible .ex-spatial-ball {
+  stroke-width: 3px;
+  filter: drop-shadow(0 0 11px rgba(49, 92, 230, 0.54));
+}
+
+/* 悬停或键盘聚焦任意 3D 节点时即刻显示标题，避免仅依赖延时原生 tooltip */
+.explore-graph .ex-graph-3d .ex-spatial-node:hover text:last-of-type,
+.explore-graph .ex-graph-3d .ex-spatial-node:focus-visible text:last-of-type {
+  visibility: visible;
+  fill: #152b44;
+  stroke: #ffffff;
+  stroke-width: 3.4px;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"] text:last-of-type {
+  fill: var(--ng-evidence-strong);
+  font-weight: 700;
+  stroke: #fffaf2;
+  stroke-width: 3.4px;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge-line {
+  stroke-linecap: round;
+  transition: stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease, filter 150ms ease;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge:hover .ex-spatial-edge-line {
+  stroke: #b6682d;
+  stroke-width: 2.6px;
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(182, 104, 45, 0.34));
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge:focus-visible .ex-spatial-edge-line {
+  stroke: var(--ng-accent);
+  stroke-width: 3px;
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgba(49, 92, 230, 0.44));
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge[aria-pressed="true"] .ex-spatial-edge-line {
+  stroke-width: 3px;
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgba(182, 104, 45, 0.4));
+}
+
+/* ==========================================================================
+   6. 2D 平面图谱交互清晰度与上下文降噪
+   ========================================================================== */
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-edge-line {
+  stroke: #5f7f96;
+  stroke-width: 1.5;
+  opacity: 0.72;
+  stroke-linecap: round;
+  transition: stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease, filter 150ms ease;
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d):has(.is-selected) .ex-network-edge:not(.is-selected) .ex-edge-line {
+  opacity: 0.32;
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-edge:hover .ex-edge-line,
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-edge.is-selected .ex-edge-line {
+  stroke: var(--ng-evidence);
+  stroke-width: 2.8;
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(140, 88, 27, 0.3));
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-edge:focus-visible .ex-edge-line {
+  stroke: var(--ng-accent);
+  stroke-width: 3;
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgba(49, 92, 230, 0.4));
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-node-circle {
+  transition: fill 150ms ease, stroke 150ms ease, stroke-width 150ms ease, filter 160ms ease;
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-node:hover .ex-node-circle {
+  stroke: var(--ng-evidence);
+  stroke-width: 2.6;
+  fill: var(--ng-evidence-soft);
+  filter: drop-shadow(0 3px 8px rgba(140, 88, 27, 0.2));
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-node:focus-visible .ex-node-circle {
+  stroke: var(--ng-accent);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 8px rgba(49, 92, 230, 0.42));
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-node.is-selected .ex-node-circle {
+  stroke: var(--ng-evidence);
+  stroke-width: 3;
+  fill: var(--ng-evidence-soft);
+  filter: drop-shadow(0 0 10px rgba(140, 88, 27, 0.34));
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-node.is-selected .ex-node-rank {
+  fill: var(--ng-evidence-strong);
+  font-weight: 700;
+}
+
+.explore-graph .ex-network-svg:not(.ex-graph-3d) .ex-network-node.is-selected .ex-node-label {
+  fill: var(--ng-evidence-strong);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   7. 操作提示条（.ex-graph-mode-hint）与随模式同步的图例
+   ========================================================================== */
+
+.explore-graph .ex-graph-mode-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 9px 16px;
+  border-top: 1px solid var(--ng-line);
+  background: #f6f9fd;
+  color: var(--ng-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.explore-graph .ex-graph-mode-hint::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--ng-ready);
+  box-shadow: 0 0 0 3px var(--ng-ready-soft);
+}
+
+.explore-graph[data-graph-mode="3d"] .ex-graph-mode-hint {
+  background: #f2f6fe;
+  color: #445574;
+}
+
+.explore-graph[data-graph-mode="3d"] .ex-graph-mode-hint::before {
+  background: var(--ng-accent);
+  box-shadow: 0 0 0 3px var(--ng-accent-soft);
+}
+
+.explore-graph .ex-graph-legend {
+  background: var(--ng-surface);
+  border-top: 1px solid var(--ng-line);
+  padding: 12px 16px;
+  gap: 10px 20px;
+}
+
+.explore-graph .ex-legend-local::before,
+.explore-graph .ex-legend-external::before {
+  width: 11px;
+  height: 11px;
+  margin-right: 7px;
+  vertical-align: -1px;
+}
+
+.explore-graph[data-graph-mode="2d"] .ex-legend-local::before {
+  border-color: var(--ng-accent);
+  background: var(--ng-accent-soft);
+}
+
+.explore-graph[data-graph-mode="3d"] .ex-legend-local::before {
+  border-color: #255c77;
+  background: radial-gradient(circle at 34% 27%, #f3feff 0%, #61a8c5 48%, #164563 100%);
+  box-shadow: 0 1px 3px rgba(22, 69, 99, 0.28);
+}
+
+.explore-graph[data-graph-mode="3d"] .ex-legend-external::before {
+  border-color: #576b7e;
+  border-style: dashed;
+  background: radial-gradient(circle at 34% 27%, #f6f8fa 0%, #a5b4c2 52%, #536575 100%);
+}
+
+/* ==========================================================================
+   8. 空状态 / 加载态视觉收敛
+   ========================================================================== */
+
+.explore-graph .ex-graph-host > .ex-empty {
+  padding: 46px 24px;
+  background: radial-gradient(circle at 50% 30%, #f5f8ff 0%, #ffffff 70%);
+}
+
+.explore-graph .ex-graph-host > .ex-empty .ex-empty-symbol {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 16px;
+  border: 1px solid var(--ng-accent-line);
+  background: var(--ng-accent-soft);
+  color: var(--ng-accent);
+  box-shadow: 0 0 0 6px rgba(49, 92, 230, 0.06);
+  font-size: 24px;
+}
+
+.explore-graph .ex-graph-host > .ex-empty h3 {
+  color: var(--ng-ink);
+  font-weight: 600;
+}
+
+.explore-graph .ex-graph-host > .ex-empty p {
+  max-width: 440px;
+  color: var(--ng-muted);
+}
+
+/* ==========================================================================
+   9. 右栏证据详情（.ex-graph-details）三层信息结构与原文跳转 CTA
+   ========================================================================== */
+
+@keyframes ng-detail-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.explore-graph .ex-graph-selection > * {
+  animation: ng-detail-reveal 180ms var(--ng-ease) both;
+}
+
+.explore-graph .ex-graph-selection > .ex-kicker {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--ng-tint);
+  color: var(--ng-muted);
+  font-family: var(--utility, Consolas, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.9px;
+}
+
+/* 选中节点：钴蓝身份标签 */
+.explore-graph .ex-graph-selection:has(.ex-node-values) > .ex-kicker {
+  background: var(--ng-accent-soft);
+  color: var(--ng-accent);
+}
+
+/* 选中引用连线：琥珀证据标签 */
+.explore-graph .ex-graph-selection:has(.ex-edge-names) > .ex-kicker {
+  background: var(--ng-evidence-soft);
+  color: var(--ng-evidence-strong);
+  border: 1px solid #edd4b2;
+}
+
+/* 未选中引导态：静谧聚焦卡片 */
+.explore-graph .ex-graph-selection:not(:has(.ex-edge-names, .ex-node-values)) {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--ng-accent-line);
+  background: var(--ng-surface);
+}
+
+.explore-graph .ex-graph-selection > h3 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--ng-ink);
+  margin: 0 0 10px;
+}
+
+/* 引用方向条（A → B） */
+.explore-graph .ex-edge-names {
+  padding: 12px 14px;
+  margin: 0 0 12px;
+  border: 1px solid #edd6b5;
+  border-left: 3.5px solid var(--ng-evidence);
+  border-radius: 10px;
+  background: var(--ng-evidence-soft);
+  color: var(--ng-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+/* 节点中心性与出入度指标卡片 */
+.explore-graph .ex-node-values {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  margin: 14px 0;
+  border: 1px solid var(--ng-line);
+  border-radius: 10px;
+  background: var(--ng-surface);
+  color: var(--ng-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.explore-graph .ex-node-values > span:first-child {
+  font-family: var(--utility, Consolas, monospace);
+  font-weight: 600;
+  color: var(--ng-accent);
+}
+
+.explore-graph .ex-detail-subheading {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ng-ink);
+  margin: 18px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ng-line);
+}
+
+/* 节点下的相关引用跳转项 */
+.explore-graph .ex-edge-item {
+  border: 1px solid var(--ng-line);
+  border-left: 3px solid var(--ng-accent-line);
+  border-radius: 9px;
+  padding: 10px 12px;
+  margin: 0 0 8px;
+  background: var(--ng-paper);
+  color: var(--ng-ink);
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease,
+              box-shadow 140ms ease, transform 110ms ease;
+}
+
+.explore-graph .ex-edge-item:hover {
+  background: var(--ng-evidence-soft);
+  border-color: var(--ng-evidence-line);
+  border-left-color: var(--ng-evidence);
+  box-shadow: 0 3px 10px rgba(140, 88, 27, 0.1);
+  transform: translateX(2px);
+}
+
+.explore-graph .ex-edge-item:active {
+  transform: translateX(0) scale(0.99);
+}
+
+.explore-graph .ex-edge-item:focus-visible {
+  outline: 2px solid var(--ng-accent);
+  outline-offset: 2px;
+}
+
+/* 原文证据摘录卡 + 高显性原文定位按钮 */
+.explore-graph .ex-evidence-card {
+  margin: 13px 0;
+  padding: 13px 14px;
+  background: #fffdf9;
+  border: 1px solid #ead8be;
+  border-left: 3.5px solid var(--ng-evidence);
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(140, 88, 27, 0.06);
+}
+
+.explore-graph .ex-evidence-text {
+  color: var(--ng-ink);
+  font-size: 15px;
+  line-height: 1.8;
+  margin: 0 0 10px;
+  max-height: 240px;
+}
+
+.explore-graph .ex-evidence-card .ex-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid var(--ng-evidence-line);
+  border-radius: 9px;
+  background: var(--ng-evidence-soft);
+  color: var(--ng-evidence-strong);
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease,
+              color 150ms ease, box-shadow 150ms ease, transform 90ms ease;
+}
+
+.explore-graph .ex-evidence-card .ex-text-button:hover:not(:disabled) {
+  background: var(--ng-evidence);
+  border-color: var(--ng-evidence);
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(140, 88, 27, 0.24);
+  transform: translateY(-1px);
+}
+
+.explore-graph .ex-evidence-card .ex-text-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+  box-shadow: 0 1px 4px rgba(140, 88, 27, 0.2);
+}
+
+.explore-graph .ex-evidence-card .ex-text-button:focus-visible {
+  outline: 2px solid var(--ng-accent);
+  outline-offset: 2px;
+}
+
+/* 文献身份依据折叠区 */
+.explore-graph .ex-node-evidence {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ng-line);
+  border-radius: 10px;
+  background: var(--ng-surface);
+}
+
+.explore-graph .ex-node-evidence > summary {
+  font-weight: 600;
+  color: var(--ng-accent);
+  padding: 2px 0;
+  border-radius: 6px;
+}
+
+.explore-graph .ex-node-evidence > summary:hover {
+  color: var(--ng-accent-hover);
+}
+
+/* 第三层级：方法说明与未确认关系折叠区（视觉退居证据卡之后） */
+.explore-graph .ex-method,
+.explore-graph .ex-unresolved {
+  border: 1px solid var(--ng-line);
+  border-radius: 10px;
+  background: var(--ng-surface);
+  padding: 12px 14px;
+  margin-top: 16px;
+}
+
+.explore-graph .ex-unresolved {
+  margin-top: 12px;
+}
+
+.explore-graph .ex-method > summary,
+.explore-graph .ex-unresolved > summary {
+  color: var(--ng-ink);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 2px 0;
+  border-radius: 6px;
+}
+
+.explore-graph .ex-method > summary:hover,
+.explore-graph .ex-unresolved > summary:hover {
+  color: var(--ng-accent);
+}
+
+.explore-graph .ex-method p {
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--ng-muted);
+  margin: 8px 0 0;
+}
+
+.explore-graph .ex-unresolved-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ng-line);
+}
+
+.explore-graph .ex-unresolved-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.explore-graph .ex-unresolved-item > .ex-reference-text {
+  padding: 9px 11px;
+  border: 1px solid var(--ng-line);
+  border-radius: 8px;
+  background: var(--ng-paper);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+/* ==========================================================================
+   10. 响应式、窄屏（含 390px）与触控人体工学
+   ========================================================================== */
+
+@media (min-width: 1650px) {
+  .explore-graph .ex-graph-layout {
+    grid-template-columns: minmax(0, 1fr) 372px;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 1199px) {
+  .explore-graph .ex-graph-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 16px;
+  }
+
+  .explore-graph .ex-graph-host,
+  .explore-graph .ex-network-svg {
+    min-height: 470px;
+  }
+}
+
+@container (max-width: 1000px) {
+  .explore-graph .ex-graph-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .explore-graph .ex-graph-details {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* 中窄容器或移动端：工具栏转为顶部停靠栏，彻底消除与图谱节点的遮挡 */
+@container (max-width: 720px) {
+  .explore-graph .ex-graph-toolbar {
+    position: static;
+    top: auto;
+    right: auto;
+    max-width: none;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--ng-line);
+    border-radius: 0;
+    background: var(--ng-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .explore-graph .ex-graph-view-switch {
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 959px) {
+  .explore-graph .ex-graph-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .explore-graph .ex-graph-details {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 679px) {
+  .explore-graph .ex-graph-toolbar {
+    position: static;
+    top: auto;
+    right: auto;
+    max-width: none;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--ng-line);
+    border-radius: 0;
+    background: var(--ng-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .explore-graph .ex-graph-view-switch {
+    margin-right: auto;
+  }
+
+  .explore-graph .ex-graph-host,
+  .explore-graph .ex-network-svg {
+    min-height: 360px;
+  }
+}
+
+/* 390px 窄屏专项适配 */
+@media (max-width: 430px) {
+  .explore-graph.ex-shell {
+    padding: 16px 14px;
+  }
+
+  .explore-graph > .ex-heading {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .explore-graph > .ex-heading .ex-button.ex-primary {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .explore-graph .ex-graph-scope {
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    font-size: 13.5px;
+    line-height: 1.65;
+  }
+
+  .explore-graph .ex-graph-toolbar {
+    padding: 8px 10px;
+    gap: 6px 4px;
+  }
+
+  .explore-graph .ex-graph-view-switch {
+    grid-template-columns: repeat(2, minmax(52px, 1fr));
+  }
+
+  .explore-graph .ex-graph-mode-button[data-graph-view] {
+    min-height: 40px;
+    padding: 6px 10px;
+  }
+
+  .explore-graph .ex-zoom-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .explore-graph .ex-graph-toolbar > span {
+    min-width: 42px;
+    font-size: 13px;
+  }
+
+  .explore-graph .ex-graph-toolbar > .ex-text-button {
+    min-height: 40px;
+    padding: 0 9px;
+  }
+
+  .explore-graph .ex-graph-host,
+  .explore-graph .ex-network-svg {
+    min-height: 320px;
+    max-height: 54dvh;
+  }
+
+  .explore-graph .ex-graph-mode-hint {
+    padding: 8px 12px;
+    font-size: 13.5px;
+  }
+
+  .explore-graph .ex-graph-legend {
+    justify-content: flex-start;
+    padding: 10px 12px;
+    gap: 8px 14px;
+    font-size: 13.5px;
+  }
+
+  .explore-graph .ex-graph-details {
+    padding: 16px 14px;
+  }
+
+  .explore-graph .ex-evidence-card {
+    padding: 12px;
+  }
+
+  .explore-graph .ex-evidence-text {
+    max-height: 210px;
+  }
+}
+
+/* 粗指针触控设备保障 >= 44px 命中面积 */
+@media (pointer: coarse) {
+  .explore-graph .ex-graph-mode-button[data-graph-view],
+  .explore-graph .ex-graph-toolbar > .ex-text-button,
+  .explore-graph .ex-edge-item,
+  .explore-graph .ex-evidence-card .ex-text-button {
+    min-height: 44px;
+  }
+
+  .explore-graph .ex-zoom-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .explore-graph .ex-method > summary,
+  .explore-graph .ex-unresolved > summary,
+  .explore-graph .ex-node-evidence > summary {
+    padding: 6px 0;
+  }
+}
+
+/* ==========================================================================
+   11. 减少动态效果（prefers-reduced-motion）
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .explore-graph,
+  .explore-graph *,
+  .explore-graph *::before,
+  .explore-graph *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .explore-graph > .ex-heading .ex-button.ex-primary:hover:not(:disabled),
+  .explore-graph > .ex-heading .ex-button.ex-primary:active:not(:disabled),
+  .explore-graph .ex-graph-mode-button[data-graph-view]:active:not(:disabled),
+  .explore-graph .ex-zoom-button:active:not(:disabled),
+  .explore-graph .ex-graph-toolbar > .ex-text-button:active:not(:disabled),
+  .explore-graph .ex-edge-item:hover,
+  .explore-graph .ex-edge-item:active,
+  .explore-graph .ex-evidence-card .ex-text-button:hover:not(:disabled),
+  .explore-graph .ex-evidence-card .ex-text-button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
