@@ -3,9 +3,10 @@ from pathlib import Path
 import httpx
 import pymupdf
 import pytest
+from fastapi.testclient import TestClient
 
 from research_workspace.discovery import DiscoveryService
-from research_workspace.graph import GraphService, pagerank
+from research_workspace.graph import GraphService, citation_scene, pagerank
 from research_workspace.library import Library, LibraryError
 
 
@@ -30,6 +31,55 @@ def import_paper(library: Library, title: str, *, references: str = "", identifi
 @pytest.fixture
 def library(tmp_path: Path) -> Library:
     return Library(tmp_path / "library")
+
+
+def test_citation_scene_groups_connected_papers_and_is_order_independent():
+    nodes = [{"id": identifier} for identifier in ("a", "b", "c", "d", "e")]
+    edges = [{"source": "a", "target": "b"}, {"source": "b", "target": "c"},
+             {"source": "c", "target": "d"}]
+    scene = citation_scene(nodes, edges)
+    assert citation_scene(nodes[::-1], edges[::-1]) == scene
+    positions = scene["positions"]
+    assert set(positions) == {"a", "b", "c", "d", "e"}
+    assert len({tuple(point) for point in positions.values()}) == len(nodes)
+    assert all(-1 <= value <= 1 for point in positions.values() for value in point)
+    assert positions["b"][2] < positions["c"][2] < positions["d"][2]
+    assert abs(positions["b"][0] - positions["c"][0]) < abs(positions["b"][0] - positions["e"][0])
+    assert citation_scene([], [])["positions"] == {}
+    assert citation_scene(nodes[:1], [])["positions"] == {"a": [0, 0, 0]}
+
+
+def test_3d_graph_api_preserves_evidence_scope_and_default_payload(tmp_path):
+    from research_workspace.api import create_app
+
+    app = create_app(tmp_path, start_worker=False)
+    base_url = "http://127.0.0.1:8765"
+    with TestClient(app, base_url=base_url) as owner, TestClient(app, base_url=base_url) as guest:
+        response = owner.post("/api/account/register", json={"name": "GraphOwner", "password": "only-test-scene-123"})
+        assert response.is_success
+        assert owner.get("/api/documents").is_success
+        account_library = app.state.libraries[response.json()["user"]["id"]]
+        target = import_paper(account_library, "Foundations of Reliable Evidence Retrieval")
+        source = import_paper(account_library, "Applying a Reliable Evidence Framework",
+                              references="[1] Foundations of Reliable Evidence Retrieval.")
+        scope = [("document_id", source["id"]), ("document_id", target["id"])]
+
+        default = owner.get("/api/graph", params=scope)
+        spatial = owner.get("/api/graph", params=[*scope, ("layout", "3d")])
+        assert default.is_success and spatial.is_success
+        default_payload = default.json()
+        spatial_payload = spatial.json()
+        assert "scene" not in default_payload
+        assert set(spatial_payload.pop("scene")["positions"]) == {source["id"], target["id"]}
+        default_payload.pop("generated_at")
+        spatial_payload.pop("generated_at")
+        assert default_payload == spatial_payload
+        edge, = spatial_payload["edges"]
+        assert edge["evidence"][0]["page"] == 2
+
+        empty = guest.get("/api/graph?layout=3d").json()
+        assert empty["nodes"] == [] and empty["scene"]["positions"] == {}
+        assert guest.get("/api/graph", params=[*scope, ("layout", "3d")]).status_code == 404
 
 
 def test_exact_reference_title_edges_have_source_evidence(library):

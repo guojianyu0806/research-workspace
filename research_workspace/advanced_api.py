@@ -636,9 +636,13 @@ def build_router():
         return result
 
     @router.get('/graph')
-    def graph(document_id:list[str]=Query(default=[]),library:Library=Depends(library_for)):
-        from .graph import GraphService
-        return GraphService(library).build(document_id or None)
+    def graph(document_id:list[str]=Query(default=[]),library:Library=Depends(library_for),
+              layout:Literal['2d','3d']='2d'):
+        from .graph import GraphService, citation_scene
+        result = GraphService(library).build(document_id or None)
+        if layout == '3d':
+            result['scene'] = citation_scene(result['nodes'], result['edges'])
+        return result
 
     @router.get('/datasets')
     def datasets(library:Library=Depends(library_for)):

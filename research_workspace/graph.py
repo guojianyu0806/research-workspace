@@ -5,9 +5,10 @@ Ambiguous identities and missing reference evidence remain unresolved. No networ
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 import json
+from math import ceil, cos, sin, sqrt, tau
 from pathlib import Path
 import re
 import sqlite3
@@ -141,6 +142,67 @@ def pagerank(node_ids: list[str], edges: list[dict], damping: float = .85) -> di
             break
         scores = updated
     return scores
+
+
+def citation_scene(nodes: list[dict], edges: list[dict]) -> dict:
+    """Lay out verified citation components, retaining their original node IDs."""
+    neighbors = {node["id"]: set() for node in nodes}
+    for edge in edges:
+        source, target = edge["source"], edge["target"]
+        neighbors[source].add(target)
+        neighbors[target].add(source)
+
+    # Traverse each weakly connected component from its most connected paper.
+    # Sorting its layers makes their coordinates independent of discovery order.
+    components: list[list[list[str]]] = []
+    seen: set[str] = set()
+    for root in sorted(neighbors, key=lambda node_id: (-len(neighbors[node_id]), node_id)):
+        if root in seen:
+            continue
+        layers: list[list[str]] = []
+        pending = deque([(root, 0)])
+        seen.add(root)
+        while pending:
+            node_id, depth = pending.popleft()
+            if depth == len(layers):
+                layers.append([])
+            layers[depth].append(node_id)
+            new_neighbors = neighbors[node_id] - seen
+            seen.update(new_neighbors)
+            pending.extend((neighbor, depth + 1) for neighbor in new_neighbors)
+        components.append(layers)
+
+    points: dict[str, tuple[float, float, float]] = {}
+    grid_width = ceil(len(components) ** (1 / 3))
+    golden_turn = (3 - sqrt(5)) / 2
+    for index, layers in enumerate(components):
+        center_x = 2.4 * (index % grid_width)
+        center_y = 2.4 * (index // grid_width % grid_width)
+        center_z = 2.4 * (index // (grid_width * grid_width))
+        max_depth = len(layers) - 1
+        for depth, layer in enumerate(layers):
+            z = center_z + (1.5 * depth / max_depth - .75 if max_depth else 0)
+            for slot, node_id in enumerate(sorted(layer)):
+                angle = tau * (slot / len(layer) + depth * golden_turn)
+                radius = .72 if depth else 0
+                points[node_id] = (center_x + radius * cos(angle), center_y + radius * sin(angle), z)
+
+    positions = {}
+    if points:
+        axes = tuple(zip(*points.values()))
+        centers = tuple((min(axis) + max(axis)) / 2 for axis in axes)
+        scale = max(max(axis) - min(axis) for axis in axes) / 2 or 1
+        positions = {
+            node_id: [round((value - center) / scale, 6) for value, center in zip(point, centers)]
+            for node_id, point in points.items()
+        }
+    return {
+        "positions": positions,
+        "method": {
+            "name": "citation-components",
+            "explanation": "同一引用连通组在空间中聚集，组内按距连接最多文献的最少引用跳数分层。请结合有向连线与原文依据核对关系。",
+        },
+    }
 
 
 class GraphService:
