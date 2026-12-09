@@ -1,0 +1,494 @@
+/* 研序国赛版 · 问答写作与数据图表视觉层级、证据闭环及微动效增强层
+ * 在 index.html 中置于 national-graph.css 之后加载。
+ * 严格限定作用域于 .rs-shell，复用全站现代主题钴蓝 / 青绿 / 琥珀语义，
+ * 统一全工作台的原文证据跳转反馈、Agent 工具回执时间线与三维雷达视角控制。
+ */
+
+.rs-shell {
+  --nr-ink: var(--ink, #1c2740);
+  --nr-muted: var(--muted, #59677e);
+  --nr-paper: var(--paper, #ffffff);
+  --nr-surface: var(--surface, #f8f9fd);
+  --nr-tint: var(--section-tint, #eef2f9);
+  --nr-line: var(--line, #dce2ed);
+  --nr-accent: var(--primary, #315ce6);
+  --nr-accent-hover: var(--primary-hover, #2449c5);
+  --nr-accent-soft: var(--primary-soft, #eaf0ff);
+  --nr-accent-line: var(--accent-line, #a5b9f5);
+  --nr-ready: var(--ready, #08776d);
+  --nr-ready-soft: var(--ready-soft, #e8f6f2);
+  --nr-evidence: var(--evidence, #8c581b);
+  --nr-evidence-strong: #703f0c;
+  --nr-evidence-soft: var(--evidence-soft, #fff6e7);
+  --nr-evidence-line: #dfc097;
+  --nr-error: var(--error, #b23146);
+  --nr-radius: var(--panel-radius, 14px);
+  --nr-shadow: var(--panel-shadow, 0 3px 12px #233d7010);
+  --nr-ease: var(--selection-easing, cubic-bezier(.2, 0, 0, 1));
+}
+
+/* ==========================================================================
+   1. 全模块语义色纠偏与按钮触觉反馈
+   ========================================================================== */
+
+.rs-shell .rs-task-read[data-state="error"] .rs-task-read-message {
+  color: var(--nr-error);
+}
+
+.rs-shell .rs-button {
+  transition: background-color 150ms ease, border-color 150ms ease,
+              color 150ms ease, box-shadow 160ms ease, transform 90ms ease;
+}
+
+.rs-shell .rs-button.rs-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(49, 92, 230, 0.24);
+}
+
+.rs-shell .rs-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.rs-shell .rs-button:focus-visible,
+.rs-shell .rs-link:focus-visible,
+.rs-shell .rs-citation:focus-visible,
+.rs-shell .rs-history-item:focus-visible,
+.rs-shell .rs-claim-evidence summary:focus-visible,
+.rs-shell .rs-agent-edge-primary:focus-visible,
+.rs-shell .rs-chart-scroll:focus-visible {
+  outline: 2px solid var(--nr-accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   2. 流式草稿、阶段状态与 Agent 执行时间线
+   ========================================================================== */
+
+.rs-shell .rs-task-phase,
+.rs-shell .rs-task-read {
+  border-color: var(--nr-line);
+  border-radius: 10px;
+  background: var(--nr-surface);
+  padding: 10px 14px;
+}
+
+.rs-shell .rs-stream-preview {
+  margin: 14px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--nr-accent-line);
+  border-left: 3.5px solid var(--nr-accent);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f7faff 0%, #ffffff 42%);
+  box-shadow: 0 3px 10px rgba(49, 92, 230, 0.08);
+}
+
+@keyframes nr-stream-pulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 3px rgba(49, 92, 230, 0.18);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 6px rgba(49, 92, 230, 0.06);
+  }
+}
+
+.rs-shell .rs-stream-preview h4 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--nr-accent);
+  font-weight: 700;
+}
+
+.rs-shell .rs-stream-preview h4::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--nr-accent);
+  animation: nr-stream-pulse 1.5s ease-in-out infinite;
+}
+
+.rs-shell .rs-follow-up-form {
+  padding: 15px 16px;
+  border: 1px solid var(--nr-line);
+  border-inline-start: 3.5px solid var(--nr-accent);
+  border-radius: 10px;
+  background: var(--nr-surface);
+}
+
+/* 历史任务列表与选中高亮 */
+.rs-shell .rs-history-item {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  margin-bottom: 4px;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+
+.rs-shell .rs-history-item:hover {
+  background: var(--nr-surface);
+  border-color: var(--nr-line);
+}
+
+.rs-shell .rs-history-item.is-selected {
+  background: var(--nr-accent-soft);
+  border-color: var(--nr-accent-line);
+  box-shadow: inset 3px 0 0 var(--nr-accent);
+}
+
+.rs-shell .rs-history-item.is-requested {
+  outline: 1px dashed var(--nr-accent);
+  outline-offset: -2px;
+}
+
+.rs-shell .rs-document-choice {
+  border-radius: 7px;
+  padding: 9px 8px;
+  transition: background-color 140ms ease;
+}
+
+.rs-shell .rs-document-choice:has(input:checked) {
+  background: var(--nr-accent-soft);
+}
+
+/* ==========================================================================
+   3. 问答结论、原文证据摘录与暖琥珀出处跳转（与引用图谱同套语义）
+   ========================================================================== */
+
+@keyframes nr-result-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rs-shell .rs-result > * {
+  animation: nr-result-enter 180ms var(--nr-ease) both;
+}
+
+.rs-shell .rs-claim {
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border: 1px solid var(--nr-line);
+  border-radius: 11px;
+  background: var(--nr-paper);
+  box-shadow: 0 2px 6px rgba(28, 39, 64, 0.04);
+}
+
+.rs-shell .rs-citations {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rs-shell .rs-citation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--nr-evidence-line);
+  border-radius: 8px;
+  background: var(--nr-evidence-soft);
+  color: var(--nr-evidence-strong);
+  font-weight: 600;
+  line-height: 1.45;
+  transition: background-color 150ms ease, border-color 150ms ease,
+              color 150ms ease, box-shadow 150ms ease, transform 90ms ease;
+}
+
+.rs-shell .rs-citation:hover:not(:disabled) {
+  background: var(--nr-evidence);
+  border-color: var(--nr-evidence);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(140, 88, 27, 0.22);
+  transform: translateY(-1px);
+}
+
+.rs-shell .rs-citation:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.rs-shell .rs-claim-evidence {
+  margin-top: 11px;
+  padding: 2px 13px;
+  border: 1px solid #ead8be;
+  border-radius: 9px;
+  background: #fffdf9;
+}
+
+.rs-shell .rs-claim-evidence summary {
+  color: var(--nr-evidence-strong);
+  padding: 8px 0;
+}
+
+.rs-shell .rs-claim-excerpt {
+  padding: 10px 13px;
+  border: 1px solid #efe0ca;
+  border-inline-start: 3.5px solid var(--nr-evidence);
+  border-radius: 8px;
+  background: var(--nr-paper);
+}
+
+.rs-shell .rs-agent-edge {
+  padding: 10px 13px;
+  border: 1px solid var(--nr-line);
+  border-left: 3px solid var(--nr-accent-line);
+  border-radius: 9px;
+  background: var(--nr-paper);
+  transition: background-color 140ms ease, border-color 140ms ease,
+              box-shadow 140ms ease, transform 110ms ease;
+}
+
+.rs-shell .rs-agent-edge:hover {
+  background: var(--nr-evidence-soft);
+  border-color: var(--nr-evidence-line);
+  border-left-color: var(--nr-evidence);
+  box-shadow: 0 3px 10px rgba(140, 88, 27, 0.1);
+  transform: translateX(2px);
+}
+
+.rs-shell .rs-agent-edge-page {
+  color: var(--nr-evidence-strong);
+  font-weight: 600;
+}
+
+.rs-shell .rs-proposal {
+  border: 1px solid #edd6b5;
+  border-left: 3.5px solid var(--nr-evidence);
+  border-radius: 10px;
+  background: var(--nr-evidence-soft);
+}
+
+.rs-shell .rs-references {
+  border: 1px solid #ead8be;
+  border-left: 3.5px solid var(--nr-evidence);
+  border-radius: 10px;
+  background: #fffdf9;
+}
+
+.rs-shell .rs-future-verification {
+  border-color: var(--nr-line);
+  border-radius: 12px;
+  background: var(--nr-surface);
+}
+
+.rs-shell .rs-future-status {
+  color: var(--nr-accent);
+}
+
+/* Agent 工具调用与事件时间线 */
+.rs-shell .rs-events,
+.rs-shell .rs-original {
+  border: 1px solid var(--nr-line);
+  border-radius: 10px;
+  background: var(--nr-surface);
+  padding: 11px 14px;
+  margin-top: 16px;
+}
+
+.rs-shell .rs-events > summary,
+.rs-shell .rs-original > summary {
+  color: var(--nr-ink);
+  font-weight: 600;
+}
+
+.rs-shell .rs-events > summary:hover,
+.rs-shell .rs-original > summary:hover {
+  color: var(--nr-accent);
+}
+
+.rs-shell .rs-agent-trace .rs-event-list {
+  list-style: none;
+  padding: 6px 0 2px 16px;
+  margin: 10px 0 0 6px;
+  border-left: 2px solid var(--nr-accent-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rs-shell .rs-agent-trace .rs-event-list > li {
+  position: relative;
+  padding: 8px 12px;
+  border: 1px solid var(--nr-line);
+  border-radius: 8px;
+  background: var(--nr-paper);
+  color: var(--nr-ink);
+  line-height: 1.65;
+}
+
+.rs-shell .rs-agent-trace .rs-event-list > li::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 14px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--nr-paper);
+  border: 2px solid var(--nr-accent);
+}
+
+/* ==========================================================================
+   4. 数据与图表 · 三维分层雷达图快捷视角控制
+   ========================================================================== */
+
+.rs-shell .rs-radar-presets {
+  margin: -4px 0 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--nr-line);
+  border-radius: 10px;
+  background: var(--nr-surface);
+}
+
+.rs-shell .rs-radar-presets-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--nr-muted);
+}
+
+.rs-shell .rs-radar-preset-list,
+.rs-shell .rs-radar-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.rs-shell .rs-radar-preset-button,
+.rs-shell .rs-radar-step-button {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--nr-line);
+  border-radius: 8px;
+  background: var(--nr-paper);
+  color: var(--nr-ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease,
+              color 140ms ease, box-shadow 140ms ease, transform 90ms ease;
+}
+
+.rs-shell .rs-radar-preset-button:hover:not(:disabled),
+.rs-shell .rs-radar-step-button:hover:not(:disabled) {
+  background: var(--nr-accent-soft);
+  border-color: var(--nr-accent-line);
+  color: var(--nr-accent);
+}
+
+.rs-shell .rs-radar-preset-button[aria-pressed="true"] {
+  background: var(--nr-accent-soft);
+  border-color: var(--nr-accent);
+  color: var(--nr-accent);
+  box-shadow: 0 2px 6px rgba(49, 92, 230, 0.14);
+}
+
+.rs-shell .rs-radar-preset-button:active:not(:disabled),
+.rs-shell .rs-radar-step-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.rs-shell .rs-radar-preset-button:disabled,
+.rs-shell .rs-radar-step-button:disabled {
+  background: var(--nr-tint);
+  border-color: var(--nr-line);
+  color: var(--nr-muted);
+  opacity: 0.52;
+  cursor: default;
+}
+
+.rs-shell .rs-radar-preset-button:focus-visible,
+.rs-shell .rs-radar-step-button:focus-visible {
+  outline: 2px solid var(--nr-accent);
+  outline-offset: 2px;
+}
+
+.rs-shell .rs-radar-quick-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 12px 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--nr-line);
+  border-left: 3px solid var(--nr-accent);
+  border-radius: 10px;
+  background: var(--nr-surface);
+}
+
+.rs-shell .rs-radar-angle-readout {
+  font-family: var(--utility, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--nr-ink);
+}
+
+.rs-shell .rs-chart-scroll {
+  border-color: var(--nr-line);
+  border-radius: 10px;
+  background: var(--nr-paper);
+}
+
+/* ==========================================================================
+   5. 390px 窄屏、触控与减少动态效果
+   ========================================================================== */
+
+@media (max-width: 430px) {
+  .rs-shell {
+    padding: 14px 12px;
+  }
+
+  .rs-shell .rs-claim {
+    padding: 12px;
+  }
+
+  .rs-shell .rs-radar-quick-controls {
+    padding: 10px 12px;
+  }
+
+  .rs-shell .rs-radar-preset-button,
+  .rs-shell .rs-radar-step-button {
+    min-height: 40px;
+    padding: 6px 10px;
+  }
+}
+
+@media (pointer: coarse) {
+  .rs-shell .rs-citation,
+  .rs-shell .rs-radar-preset-button,
+  .rs-shell .rs-radar-step-button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-shell,
+  .rs-shell *,
+  .rs-shell *::before,
+  .rs-shell *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .rs-shell .rs-button:hover:not(:disabled),
+  .rs-shell .rs-button:active:not(:disabled),
+  .rs-shell .rs-citation:hover:not(:disabled),
+  .rs-shell .rs-citation:active:not(:disabled),
+  .rs-shell .rs-agent-edge:hover,
+  .rs-shell .rs-radar-preset-button:active:not(:disabled),
+  .rs-shell .rs-radar-step-button:active:not(:disabled) {
+    transform: none !important;
+  }
+}

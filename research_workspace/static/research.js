@@ -1478,9 +1478,86 @@
     const yaw = input("number"), elevation = input("number"); yaw.min = "-180"; yaw.max = "180"; yaw.value = "35";
     elevation.min = "15"; elevation.max = "75"; elevation.value = "30";
     camera.append(field("雷达图方位角（度）", yaw), field("雷达图仰角（度）", elevation));
-    chartForm.append(camera, create, chartHint); life.shell.append(chartForm);
+    const radarPresets = node("div", "rs-radar-presets"); radarPresets.hidden = true;
+    radarPresets.append(node("span", "rs-radar-presets-label", "快捷立体视角（点击即切换角度；生成后会保存独立可复现图表）"));
+    const presetList = node("div", "rs-radar-preset-list"); presetList.setAttribute("role", "group"); presetList.setAttribute("aria-label", "三维雷达图预设视角");
+    const presetDefs = [
+      ["默认立体", 35, 30],
+      ["正面俯瞰", 0, 48],
+      ["左侧立体", -40, 28],
+      ["右侧立体", 55, 26],
+      ["高空分层", 35, 65],
+    ];
+    const normalizeYaw = (value) => {
+      if (value === "" || value === null || value === undefined || (typeof value === "string" && !value.trim())) return 35;
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric)) return 35;
+      let wrapped = Math.round((((numeric + 180) % 360 + 360) % 360 - 180) * 100) / 100;
+      if (wrapped <= -180) wrapped = 180;
+      else if (Object.is(wrapped, -0)) wrapped = 0;
+      return wrapped;
+    };
+    const clampElevation = (value) => {
+      if (value === "" || value === null || value === undefined || (typeof value === "string" && !value.trim())) return 30;
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric)) return 30;
+      const clamped = Math.max(15, Math.min(75, Math.round(numeric * 100) / 100));
+      return Object.is(clamped, -0) ? 0 : clamped;
+    };
+    const presetButtons = [];
+    function syncRadarPresets() {
+      const hasYaw = yaw.value.trim() !== "" && Number.isFinite(Number(yaw.value));
+      const hasElevation = elevation.value.trim() !== "" && Number.isFinite(Number(elevation.value));
+      const currentYaw = hasYaw ? Number(yaw.value) : NaN;
+      const currentElevation = hasElevation ? Number(elevation.value) : NaN;
+      for (const item of presetButtons) {
+        item.button.setAttribute("aria-pressed", String(currentYaw === item.yaw && currentElevation === item.elevation));
+        item.button.disabled = Boolean(state.chartPosting);
+      }
+      for (const control of chartOutput.querySelectorAll(".rs-radar-step-button")) {
+        const bound = control.dataset.boundDisabled === "true";
+        control.disabled = Boolean(state.chartPosting) || bound;
+      }
+    }
+    function applyRadarView(nextYaw, nextElevation, regenerate = false) {
+      yaw.value = String(normalizeYaw(nextYaw));
+      elevation.value = String(clampElevation(nextElevation));
+      syncRadarPresets();
+      if (regenerate && chartKind.value === "radar3d" && state.selected && !state.chartPosting) generateChart();
+    }
+    async function rotateRenderedRadar(datasetId, basePayload, nextYaw, nextElevation) {
+      if (!state.selected || state.selected.id !== datasetId || state.chartPosting) return;
+      const targetYaw = normalizeYaw(nextYaw);
+      const targetElevation = clampElevation(nextElevation);
+      const ok = await generateChart(false, {
+        datasetId,
+        payload: { ...basePayload, yaw: targetYaw, elevation: targetElevation },
+      });
+      if (ok && life.alive && state.selected?.id === datasetId && chartKind.value === "radar3d") {
+        yaw.value = String(targetYaw);
+        elevation.value = String(targetElevation);
+        syncRadarPresets();
+      }
+    }
+    for (const [label, presetYaw, presetElevation] of presetDefs) {
+      const control = node("button", "rs-radar-preset-button", `${label} (${presetYaw}°/${presetElevation}°)`);
+      control.type = "button";
+      control.setAttribute("aria-pressed", String(presetYaw === 35 && presetElevation === 30));
+      control.addEventListener("click", () => applyRadarView(
+        presetYaw,
+        presetElevation,
+        !chartOutput.hidden && Boolean(chartOutput.querySelector(".rs-radar-quick-controls")),
+      ));
+      presetButtons.push({ button: control, yaw: presetYaw, elevation: presetElevation });
+      presetList.append(control);
+    }
+    radarPresets.append(presetList);
+    life.on(yaw, "input", syncRadarPresets);
+    life.on(elevation, "input", syncRadarPresets);
+    chartForm.append(camera, radarPresets, create, chartHint); life.shell.append(chartForm);
     life.on(chartKind, "change", () => {
-      const radar = chartKind.value === "radar3d"; camera.hidden = !radar;
+      const radar = chartKind.value === "radar3d"; camera.hidden = !radar; radarPresets.hidden = !radar;
+      syncRadarPresets();
       normalText.textContent = radar ? "每个指标行在所选系列间按Min–Max归一化（常数指标取0.5）" : "各数值列按Min–Max归一化";
       chartHint.textContent = radar ? "三维雷达图：3至12行分别为指标轴，2至6个数值列分别为高度层；横轴字段提供指标名称。未经归一化的数值必须在0至1之间。高度表示系列类别，半径大小不自动代表性能优劣。修改角度后重新生成可保存独立图表。" : "折线和柱状图需1至500条有效记录，按CSV原行顺序展示。";
     });
@@ -1563,19 +1640,25 @@
       catch (error) { life.show(error.message, true); }
       finally { if (life.alive) upload.disabled = false; }
     });
-    async function generateChart(propagate = false) {
-      if (!state.selected || state.chartPosting) return;
-      const y = selectedY(); if (y.length < 1 || y.length > 6) { life.show("请选择1至6个数值字段。", true); return; }
-      const datasetId = state.selected.id;
-      state.chartPosting = true; create.disabled = true;
-      try {
-        const response = await life.api(`/api/datasets/${encodeURIComponent(datasetId)}/charts`, jsonOptions({ kind: chartKind.value,
-          x: x.value, y, missing: missing.value, normalize: normalize.checked, title: title.value.trim(),
+    async function generateChart(propagate = false, override = null) {
+      if (!state.selected || state.chartPosting) return false;
+      let datasetId = state.selected.id;
+      let payload;
+      if (override) {
+        datasetId = override.datasetId;
+        payload = { ...override.payload, y: [...override.payload.y], units: { ...(override.payload.units || {}) } };
+      } else {
+        const y = selectedY(); if (y.length < 1 || y.length > 6) { life.show("请选择1至6个数值字段。", true); return false; }
+        payload = { kind: chartKind.value, x: x.value, y, missing: missing.value, normalize: normalize.checked, title: title.value.trim(),
           units: Object.fromEntries(y.map((name) => [name, state.units[name] || ""])),
-          yaw: Number(yaw.value), elevation: Number(elevation.value) }));
+          yaw: Number(yaw.value), elevation: Number(elevation.value) };
+      }
+      state.chartPosting = true; create.disabled = true; syncRadarPresets();
+      try {
+        const response = await life.api(`/api/datasets/${encodeURIComponent(datasetId)}/charts`, jsonOptions(payload));
         const chart = response.chart; const imageUrl = await life.svgBlob(`/api/charts/${encodeURIComponent(chart.id)}/svg`);
-        if (!life.alive) { life.revoke(imageUrl); return; }
-        if (state.selected?.id !== datasetId) { life.revoke(imageUrl); life.show("数据集已切换，本次结果未替换当前视图。"); return; }
+        if (!life.alive) { life.revoke(imageUrl); return false; }
+        if (state.selected?.id !== datasetId) { life.revoke(imageUrl); life.show("数据集已切换，本次结果未替换当前视图。"); return false; }
         if (state.chartUrl) life.revoke(state.chartUrl); state.chartUrl = imageUrl;
         const image = node("img", "rs-chart-image"); image.src = imageUrl; image.alt = chart.spec.title || "CSV数据图表";
         image.style.width = `${chart.spec.layout?.width || (chart.spec.kind === "radar3d" ? 1280 : 1000)}px`;
@@ -1602,12 +1685,48 @@
         const downloads = node("div", "rs-actions");
         for (const [format, label] of [["svg", "下载SVG"], ["py", "下载Python复现脚本"], ["json", "下载数据与转换记录"]]) downloads.append(link(label, `/api/charts/${encodeURIComponent(chart.id)}/${format}`, `chart-${chart.id}.${format}`));
         const dropped = chart.transformations?.dropped_csv_rows || [];
-        chartOutput.replaceChildren(node("h3", "rs-card-title", chart.spec.title),
-          node("p", "rs-muted rs-small", "图表按可读字号显示，可在图内横向或纵向滚动。完整标签、原值和绘图值可在下方数据表核对。"), viewport, values, node("p", "rs-caption", chart.caption),
-          node("p", "rs-muted rs-small", `忽略无效记录：${dropped.length}${dropped.length ? `（含表头的CSV记录号 ${dropped.join("、")}）` : ""}；归一化：${chart.transformations?.minmax_normalized ? "已执行" : "未执行"}。引号内换行仍属于同一条记录。`), downloads);
+        const outputNodes = [
+          node("h3", "rs-card-title", chart.spec.title),
+          node("p", "rs-muted rs-small", "图表按可读字号显示，可在图内横向或纵向滚动。完整标签、原值和绘图值可在下方数据表核对。"),
+          viewport,
+        ];
+        if (chart.spec.kind === "radar3d") {
+          const camYaw = Number(chart.spec.radar?.camera?.yaw_degrees ?? payload.yaw);
+          const camElevation = Number(chart.spec.radar?.camera?.elevation_degrees ?? payload.elevation);
+          const formatDeg = (angle) => Number.isFinite(angle) ? String(Math.round(angle * 100) / 100) : "—";
+          const frozenPayload = { ...payload, y: [...payload.y], units: { ...(payload.units || {}) } };
+          const quickBar = node("div", "rs-radar-quick-controls");
+          quickBar.append(node("span", "rs-radar-angle-readout", `当前视角：方位角 ${formatDeg(camYaw)}° · 仰角 ${formatDeg(camElevation)}°`));
+          const quickActions = node("div", "rs-radar-quick-actions");
+          const stepSpecs = [
+            ["← 左转 20°", () => rotateRenderedRadar(datasetId, frozenPayload, camYaw - 20, camElevation), false],
+            ["右转 20° →", () => rotateRenderedRadar(datasetId, frozenPayload, camYaw + 20, camElevation), false],
+            ["↑ 抬高 10°", () => rotateRenderedRadar(datasetId, frozenPayload, camYaw, camElevation + 10), camElevation >= 75],
+            ["↓ 放低 10°", () => rotateRenderedRadar(datasetId, frozenPayload, camYaw, camElevation - 10), camElevation <= 15],
+            ["复位默认", () => rotateRenderedRadar(datasetId, frozenPayload, 35, 30), camYaw === 35 && camElevation === 30],
+          ];
+          for (const [label, handler, boundDisabled] of stepSpecs) {
+            const stepBtn = node("button", "rs-radar-step-button", label);
+            stepBtn.type = "button";
+            stepBtn.dataset.boundDisabled = String(boundDisabled);
+            stepBtn.disabled = boundDisabled;
+            stepBtn.addEventListener("click", handler);
+            quickActions.append(stepBtn);
+          }
+          quickBar.append(quickActions);
+          outputNodes.push(quickBar);
+        }
+        outputNodes.push(
+          values,
+          node("p", "rs-caption", chart.caption),
+          node("p", "rs-muted rs-small", `忽略无效记录：${dropped.length}${dropped.length ? `（含表头的CSV记录号 ${dropped.join("、")}）` : ""}；归一化：${chart.transformations?.minmax_normalized ? "已执行" : "未执行"}。引号内换行仍属于同一条记录。`),
+          downloads,
+        );
+        chartOutput.replaceChildren(...outputNodes);
         chartOutput.hidden = false; life.show("图表已按实际数据生成，转换记录与脚本可下载。");
-      } catch (error) { life.show(error.message, true); if (propagate) throw error; }
-      finally { state.chartPosting = false; if (life.alive) create.disabled = !state.selected; }
+        return true;
+      } catch (error) { life.show(error.message, true); if (propagate) throw error; return false; }
+      finally { state.chartPosting = false; if (life.alive) { create.disabled = !state.selected; syncRadarPresets(); } }
     }
     life.on(chartForm, "submit", (event) => { event.preventDefault(); generateChart(); });
     life.on(diagramForm, "submit", async (event) => {

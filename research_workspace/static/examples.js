@@ -113,13 +113,15 @@
       body.replaceChildren();
       body.append(node("p", "examples-intro", catalog.description));
       const paperSection = node("section", "examples-section");
-      const paperHeading = node("div", "examples-section-heading"); paperHeading.append(node("h3", "", "01 · 阅读真实论文"));
+      const paperHeading = node("div", "examples-section-heading"); paperHeading.append(node("h3", "", "01 · 阅读真实论文与 3D 引用图谱"));
       const allReady = catalog.papers.every(paper => paperState(paper, documents).document);
-      paperHeading.append(button("查看示例引用图谱", async current => {
+      const graphCta = button("打开 3D 引用图谱", async current => {
         const docs = await resolveDocuments(catalog.papers.map(paper => paper.key));
         if (!current()) return false;
         return activate("graph", {documentIds: docs.map(doc => doc.id)});
-      }, !allReady));
+      }, !allReady, "正在打开示例 3D 引用图谱…");
+      graphCta.classList.replace("button-secondary", "button-primary");
+      paperHeading.append(graphCta);
       paperSection.append(paperHeading);
       const papers = node("div", "examples-papers");
       for (const paper of catalog.papers) {
