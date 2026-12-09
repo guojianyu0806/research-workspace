@@ -148,7 +148,11 @@ def citation_scene(nodes: list[dict], edges: list[dict]) -> dict:
     """Lay out verified citation components, retaining their original node IDs."""
     neighbors = {node["id"]: set() for node in nodes}
     for edge in edges:
-        source, target = edge["source"], edge["target"]
+        source, target = edge.get("source"), edge.get("target")
+        if source not in neighbors or target not in neighbors:
+            continue
+        if source == target:
+            continue
         neighbors[source].add(target)
         neighbors[target].add(source)
 
@@ -169,7 +173,7 @@ def citation_scene(nodes: list[dict], edges: list[dict]) -> dict:
             layers[depth].append(node_id)
             new_neighbors = neighbors[node_id] - seen
             seen.update(new_neighbors)
-            pending.extend((neighbor, depth + 1) for neighbor in new_neighbors)
+            pending.extend((neighbor, depth + 1) for neighbor in sorted(new_neighbors))
         components.append(layers)
 
     points: dict[str, tuple[float, float, float]] = {}

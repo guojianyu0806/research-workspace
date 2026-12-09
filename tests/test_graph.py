@@ -1,4 +1,7 @@
+import copy
+import math
 from pathlib import Path
+import random
 
 import httpx
 import pymupdf
@@ -70,10 +73,21 @@ def test_3d_graph_api_preserves_evidence_scope_and_default_payload(tmp_path):
         default_payload = default.json()
         spatial_payload = spatial.json()
         assert "scene" not in default_payload
-        assert set(spatial_payload.pop("scene")["positions"]) == {source["id"], target["id"]}
+        scene = spatial_payload.pop("scene")
+        _assert_valid_scene(scene, {source["id"], target["id"]})
         default_payload.pop("generated_at")
         spatial_payload.pop("generated_at")
         assert default_payload == spatial_payload
+
+        explicit_2d = owner.get("/api/graph", params=[*scope, ("layout", "2d")])
+        assert explicit_2d.is_success
+        explicit_payload = explicit_2d.json()
+        assert "scene" not in explicit_payload
+        explicit_payload.pop("generated_at")
+        assert explicit_payload == default_payload
+
+        invalid_layout = owner.get("/api/graph", params=[*scope, ("layout", "4d")])
+        assert invalid_layout.status_code == 422
         edge, = spatial_payload["edges"]
         assert edge["evidence"][0]["page"] == 2
 
@@ -288,3 +302,114 @@ def test_real_title_split_into_adjacent_pdf_blocks_has_all_identity_anchors(libr
     node=next(n for n in graph['nodes'] if n['id']==target['id'])
     assert len(node['evidence'])==2
     assert all(e['document_id']==target['id'] for e in node['evidence'])
+
+
+def _assert_valid_scene(scene, identifiers):
+    positions = scene["positions"]
+    assert set(positions) == set(identifiers)
+    for point in positions.values():
+        assert isinstance(point, list)
+        assert len(point) == 3
+        assert all(math.isfinite(value) for value in point)
+        assert all(-1 <= value <= 1 for value in point)
+    assert len({tuple(point) for point in positions.values()}) == len(positions)
+
+
+@pytest.mark.parametrize(
+    ("identifiers", "pairs"),
+    [
+        ([], []),
+        (["a"], []),
+        (["a"], [("a", "a")]),
+        (["a", "b"], [("a", "b")]),
+        (["a", "b"], [("a", "b"), ("b", "a")]),
+        (["a", "b", "c"], [("a", "b"), ("b", "c"), ("c", "a")]),
+        (["a", "b", "c", "d", "e", "f"], [("a", "b"), ("c", "d"), ("d", "e")]),
+        ([f"p{i:02d}" for i in range(30)], []),
+    ],
+)
+def test_citation_scene_boundary_shapes(identifiers, pairs):
+    nodes = [{"id": identifier} for identifier in identifiers]
+    edges = [{"source": source, "target": target} for source, target in pairs]
+    scene = citation_scene(nodes, edges)
+    _assert_valid_scene(scene, identifiers)
+    if len(identifiers) == 1:
+        assert scene["positions"][identifiers[0]] == [0, 0, 0]
+
+
+def test_citation_scene_ignores_dangling_and_missing_endpoints():
+    nodes = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+    valid = [{"source": "a", "target": "b"}]
+    invalid = [
+        {"source": "a", "target": "missing"},
+        {"source": "missing", "target": "b"},
+        {"source": "missing-1", "target": "missing-2"},
+        {"source": "a"},
+        {"target": "b"},
+        {},
+    ]
+    assert citation_scene(nodes, valid + invalid) == citation_scene(nodes, valid)
+    assert citation_scene([], invalid)["positions"] == {}
+
+
+def test_citation_scene_direction_duplicates_and_self_loops_do_not_change_layout():
+    nodes = [{"id": identifier} for identifier in ("a", "b", "c")]
+    edges = [{"source": "a", "target": "b"}, {"source": "b", "target": "c"}]
+    reversed_edges = [{"source": edge["target"], "target": edge["source"]} for edge in edges]
+    expected = citation_scene(nodes, edges)
+    assert citation_scene(nodes, reversed_edges) == expected
+    assert citation_scene(nodes, edges + reversed_edges + edges + [{"source": "a", "target": "a"}]) == expected
+
+
+@pytest.mark.parametrize("kind", ["chain", "star", "cycle", "complete"])
+def test_citation_scene_dense_and_large_shapes_are_stable(kind):
+    identifiers = [f"p{i:02d}" for i in range(32)]
+    nodes = [{"id": identifier} for identifier in identifiers]
+    if kind == "chain":
+        pairs = list(zip(identifiers, identifiers[1:]))
+    elif kind == "star":
+        pairs = [(identifiers[0], target) for target in identifiers[1:]]
+    elif kind == "cycle":
+        pairs = list(zip(identifiers, identifiers[1:] + identifiers[:1]))
+    else:
+        pairs = [(source, target) for source in identifiers for target in identifiers if source != target]
+    edges = [{"source": source, "target": target} for source, target in pairs]
+    expected = citation_scene(nodes, edges)
+    _assert_valid_scene(expected, identifiers)
+
+    rng = random.Random(20261209)
+    for _ in range(8):
+        shuffled_nodes = nodes.copy()
+        shuffled_edges = edges.copy()
+        rng.shuffle(shuffled_nodes)
+        rng.shuffle(shuffled_edges)
+        assert citation_scene(shuffled_nodes, shuffled_edges) == expected
+
+
+def test_citation_scene_multiple_components_are_order_independent():
+    identifiers = [f"p{i:02d}" for i in range(28)]
+    nodes = [{"id": identifier} for identifier in identifiers]
+    pairs = [
+        ("p00", "p01"), ("p01", "p02"), ("p02", "p00"),
+        ("p03", "p04"), ("p04", "p05"),
+        ("p06", "p07"), ("p07", "p06"),
+    ]
+    edges = [{"source": source, "target": target} for source, target in pairs]
+    expected = citation_scene(nodes, edges)
+    _assert_valid_scene(expected, identifiers)
+
+    rng = random.Random(73)
+    for _ in range(8):
+        shuffled_nodes = nodes.copy()
+        shuffled_edges = edges.copy()
+        rng.shuffle(shuffled_nodes)
+        rng.shuffle(shuffled_edges)
+        assert citation_scene(shuffled_nodes, shuffled_edges) == expected
+
+
+def test_citation_scene_does_not_mutate_graph_inputs():
+    nodes = [{"id": "a", "title": "Paper A"}, {"id": "b", "title": "Paper B"}]
+    edges = [{"source": "a", "target": "b", "evidence": [{"page": 2}]}]
+    before = copy.deepcopy((nodes, edges))
+    citation_scene(nodes, edges)
+    assert (nodes, edges) == before
