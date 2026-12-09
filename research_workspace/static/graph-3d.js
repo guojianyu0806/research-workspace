@@ -14,19 +14,102 @@
     return element;
   }
 
-  function action(element, label, activate) {
+  function action(element, label, activate, signal) {
     element.setAttribute("role", "button");
     element.setAttribute("tabindex", "0");
     element.setAttribute("aria-label", label);
     element.append(svgElement("title", {}, label));
-    element.addEventListener("click", activate);
+    element.addEventListener("click", activate, { signal });
     element.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         activate();
       }
-    });
+    }, { signal });
     return element;
+  }
+
+  function safePageRank(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(0, number) : 0;
+  }
+
+  function citationPath(a, b, selfLoop = false, coincidentDirection = 1) {
+    const distance = Math.hypot(b.x - a.x, b.y - a.y);
+    const sourceRadius = a.radius + 1;
+    const targetRadius = b.radius + 4;
+
+    if (selfLoop) {
+      const k = Math.SQRT1_2;
+      const reach = Math.max(36, a.radius * 2.5);
+      return [
+        `M ${a.x + k * sourceRadius} ${a.y - k * sourceRadius}`,
+        `C ${a.x + reach} ${a.y - reach * 1.5}`,
+        `${a.x - reach} ${a.y - reach * 1.5}`,
+        `${a.x - k * targetRadius} ${a.y - k * targetRadius}`,
+      ].join(" ");
+    }
+
+    const dx = distance > 1e-6 ? (b.x - a.x) / distance : coincidentDirection;
+    const dy = distance > 1e-6 ? (b.y - a.y) / distance : 0;
+    const nx = -dy;
+    const ny = dx;
+
+    // Route around closely overlapping spheres so curves stay visible and selectable.
+    if (distance <= sourceRadius + targetRadius + 8) {
+      const reach = Math.max(32, sourceRadius + targetRadius);
+      const start = { x: a.x + nx * sourceRadius, y: a.y + ny * sourceRadius };
+      const end = { x: b.x + nx * targetRadius, y: b.y + ny * targetRadius };
+      return [
+        `M ${start.x} ${start.y}`,
+        `C ${start.x + nx * reach - dx * reach}`,
+        `${start.y + ny * reach - dy * reach}`,
+        `${end.x + nx * reach + dx * reach}`,
+        `${end.y + ny * reach + dy * reach}`,
+        `${end.x} ${end.y}`,
+      ].join(" ");
+    }
+
+    const curve = Math.min(14, distance * .12);
+    const control = {
+      x: (a.x + b.x) / 2 + nx * curve,
+      y: (a.y + b.y) / 2 + ny * curve,
+    };
+
+    function point(t) {
+      const u = 1 - t;
+      return {
+        x: u * u * a.x + 2 * u * t * control.x + t * t * b.x,
+        y: u * u * a.y + 2 * u * t * control.y + t * t * b.y,
+      };
+    }
+
+    let low = 0, high = 1;
+    for (let i = 0; i < 32; i += 1) {
+      const mid = (low + high) / 2;
+      const p = point(mid);
+      if (Math.hypot(p.x - a.x, p.y - a.y) < sourceRadius) low = mid;
+      else high = mid;
+    }
+    const t0 = (low + high) / 2;
+
+    low = 0;
+    high = 1;
+    for (let i = 0; i < 32; i += 1) {
+      const mid = (low + high) / 2;
+      const p = point(mid);
+      if (Math.hypot(p.x - b.x, p.y - b.y) > targetRadius) low = mid;
+      else high = mid;
+    }
+    const t1 = (low + high) / 2;
+
+    const start = point(t0);
+    const end = point(t1);
+    const clippedControl = {
+      x: start.x + (t1 - t0) * ((1 - t0) * (control.x - a.x) + t0 * (b.x - control.x)),
+      y: start.y + (t1 - t0) * ((1 - t0) * (control.y - a.y) + t0 * (b.y - control.y)),
+    };
+    return `M ${start.x} ${start.y} Q ${clippedControl.x} ${clippedControl.y} ${end.x} ${end.y}`;
   }
 
   function mount(host, { graph, onNode, onEdge, onZoom }) {
@@ -35,6 +118,20 @@
       positions[id].length === 3 && positions[id].every((axis) => Number.isFinite(axis) && Math.abs(axis) <= 1))) {
       throw new Error("三维布局坐标不完整");
     }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    const sceneRadius = graph.nodes.reduce(
+      (best, paper) => Math.max(best, Math.hypot(...positions[paper.id])),
+      0,
+    );
+    const projectedRadius = sceneRadius > 0
+      ? sceneRadius * 4.5 / Math.sqrt(4.5 * 4.5 - sceneRadius * sceneRadius)
+      : 0;
+    const pixelsPerUnit = projectedRadius > 0
+      ? Math.min(193, (height / 2 - 85) / projectedRadius)
+      : 193;
 
     const id = `citation-scene-${++sceneSequence}`;
     const svg = svgElement("svg", {
@@ -48,7 +145,8 @@
     const floor = svgElement("g", { "aria-hidden": "true", "pointer-events": "none" });
     const edgeLayer = svgElement("g", {});
     const nodeLayer = svgElement("g", {});
-    svg.append(defs, floor, edgeLayer, nodeLayer);
+    const labelLayer = svgElement("g", { class: "ex-spatial-labels", "aria-hidden": "true", "pointer-events": "none" });
+    svg.append(defs, floor, edgeLayer, nodeLayer, labelLayer);
 
     const gradients = {
       local: ["#f3feff", "#61a8c5", "#164563"],
@@ -63,15 +161,6 @@
       defs.append(gradient);
     }
 
-    for (const [kind, color] of [["edge", "#68869b"], ["active-edge", "#b6682d"]]) {
-      const arrow = svgElement("marker", {
-        id: `${id}-${kind}`, viewBox: "0 0 10 10", refX: 9, refY: 5,
-        markerWidth: 7, markerHeight: 7, markerUnits: "userSpaceOnUse", orient: "auto",
-      });
-      arrow.append(svgElement("path", { d: "M1 1 L9 5 L1 9 Z", fill: color }));
-      defs.append(arrow);
-    }
-
     const grid = [];
     for (let index = -4; index <= 4; index += 1) {
       const axis = index * .27;
@@ -81,10 +170,10 @@
     const gridLines = grid.map(() => svgElement("line", { stroke: "#8fa8bb", opacity: ".22" }));
     floor.append(...gridLines);
 
-    const peak = graph.nodes.reduce((best, paper) => Math.max(best, Number(paper.pagerank) || 0), .001);
+    const peak = graph.nodes.reduce((best, paper) => Math.max(best, safePageRank(paper.pagerank)), .001);
     const nodes = new Map(graph.nodes.map((paper) => {
       const kind = paper.kind === "external_metadata" ? "external" : "local";
-      const group = action(svgElement("g", { class: "ex-spatial-node" }), paper.title, () => onNode(paper.id));
+      const group = action(svgElement("g", { class: "ex-spatial-node" }), paper.title, () => onNode(paper.id), signal);
       const circle = svgElement("circle", { class: "ex-spatial-ball", "stroke-width": "1.25" });
       const rank = svgElement("text", {
         "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle", dy: ".34em",
@@ -93,34 +182,72 @@
       const characters = Array.from(paper.title);
       const shortTitle = characters.length > 30 ? characters.slice(0, 29).join("") + "…" : paper.title;
       const title = svgElement("text", {
+        class: "ex-spatial-label",
         "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle",
         fill: "#203d53", stroke: "#f5f9fc", "stroke-width": "3", "paint-order": "stroke",
-        "font-size": "13", "font-weight": "600",
+        "font-size": "13", "font-weight": "600", visibility: "hidden",
       }, shortTitle);
       group.dataset.nodeId = paper.id;
-      group.append(circle, rank, title);
+      group.append(circle, rank);
       nodeLayer.append(group);
-      const radius = 12 + 16 * Math.sqrt((Number(paper.pagerank) || 0) / peak);
+      labelLayer.append(title);
+      const radius = 12 + 16 * Math.sqrt(safePageRank(paper.pagerank) / peak);
       return [paper.id, { paper, point: positions[paper.id], kind, group, circle, rank, title, radius }];
     }));
 
-    const edges = graph.edges.filter((edge) => nodes.has(edge.source) && nodes.has(edge.target)).map((edge) => {
+    const edges = graph.edges.filter((edge) => nodes.has(edge.source) && nodes.has(edge.target)).map((edge, index) => {
       const source = nodes.get(edge.source);
       const target = nodes.get(edge.target);
       const label = `查看引用依据：${source.paper.title} → ${target.paper.title}`;
-      const group = action(svgElement("g", { class: "ex-spatial-edge" }), label, () => onEdge(edge));
+      const group = action(svgElement("g", { class: "ex-spatial-edge" }), label, () => onEdge(edge), signal);
+      const markerId = `${id}-arrow-${index}`;
+      const edgeDefs = svgElement("defs", {});
+      const marker = svgElement("marker", {
+        id: markerId, viewBox: "0 0 10 10", refX: 9, refY: 5,
+        markerWidth: 7, markerHeight: 7, markerUnits: "userSpaceOnUse", orient: "auto",
+      });
+      marker.append(svgElement("path", { class: "ex-spatial-edge-arrow", d: "M1 1 L9 5 L1 9 Z", fill: "#68869b" }));
+      edgeDefs.append(marker);
       const hit = svgElement("path", { class: "ex-spatial-edge-hit", stroke: "transparent", "stroke-width": "14", fill: "none" });
-      const line = svgElement("path", { class: "ex-spatial-edge-line", fill: "none", "pointer-events": "none" });
+      const line = svgElement("path", {
+        class: "ex-spatial-edge-line", fill: "none", stroke: "#68869b",
+        "pointer-events": "none", "marker-end": `url(#${markerId})`,
+      });
       group.dataset.edgeId = edge.id;
-      group.append(hit, line);
+      group.append(edgeDefs, hit, line);
       edgeLayer.append(group);
       return { edge, source, target, group, hit, line };
     });
 
     let yaw = startYaw, pitch = startPitch, zoom = 1;
     let nodeId = null, edgeId = null;
+    let hoveredNodeId = null, focusedNodeId = null;
     let pointer = null, pendingFrame = 0, destroyed = false;
+    let paintedOrder = [...nodes.values()];
+    let paintedLabelOrder = [...nodes.values()];
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+    for (const { paper, group } of nodes.values()) {
+      group.addEventListener("pointerenter", () => {
+        hoveredNodeId = paper.id;
+        scheduleDraw();
+      }, { signal });
+      group.addEventListener("pointerleave", () => {
+        if (hoveredNodeId === paper.id) {
+          hoveredNodeId = null;
+          scheduleDraw();
+        }
+      }, { signal });
+      group.addEventListener("focusin", () => {
+        focusedNodeId = paper.id;
+        scheduleDraw();
+      }, { signal });
+      group.addEventListener("focusout", (event) => {
+        if (group.contains(event.relatedTarget)) return;
+        if (focusedNodeId === paper.id) focusedNodeId = null;
+        scheduleDraw();
+      }, { signal });
+    }
 
     function draw() {
       const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -130,7 +257,7 @@
         const vertical = y * cp - rotatedDepth * sp;
         const depth = y * sp + rotatedDepth * cp;
         const scale = 4.5 / (4.5 - depth);
-        return { x: width / 2 + horizontal * scale * 193 * zoom, y: height / 2 - vertical * scale * 193 * zoom, depth, scale };
+        return { x: width / 2 + horizontal * scale * pixelsPerUnit * zoom, y: height / 2 - vertical * scale * pixelsPerUnit * zoom, depth, scale };
       }
       grid.forEach(([from, to], index) => {
         const a = project(from), b = project(to), line = gridLines[index];
@@ -151,33 +278,48 @@
         entry.circle.setAttribute("stroke", active ? "#a65229" : entry.kind === "external" ? "#576b7e" : "#255c77");
         entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "4 2" : "none");
         entry.rank.setAttribute("font-size", clamp(entry.screen.radius, 11, 15));
-        entry.title.setAttribute("y", entry.screen.radius + 17);
-        entry.title.setAttribute("visibility", active || (!nodeId && !edgeId && Number(entry.paper.rank) === 1) ? "visible" : "hidden");
+        const hovered = entry.paper.id === hoveredNodeId || entry.paper.id === focusedNodeId;
+        const defaultVisible = nodeId == null && edgeId == null && Number(entry.paper.rank) === 1;
+        entry.title.setAttribute("x", x);
+        entry.title.setAttribute("y", y + entry.screen.radius + 17);
+        entry.title.setAttribute("visibility", active || hovered || defaultVisible ? "visible" : "hidden");
+        entry.title.classList.toggle("is-active", Boolean(active));
+        entry.title.classList.toggle("is-hovered", hovered);
         return entry;
       });
 
-      // Keep keyboard focus stable even if camera movement changes the paint order.
-      const depthOrder = projected.sort((a, b) => a.screen.depth - b.screen.depth);
-      if (!nodeLayer.contains(document.activeElement)) {
+      // Keep keyboard focus stable while navigating nodes; re-sort when order changes and nodes are unfocused.
+      const depthOrder = [...projected].sort((a, b) =>
+        a.screen.depth - b.screen.depth ||
+        (String(a.paper.id) < String(b.paper.id) ? -1 : String(a.paper.id) > String(b.paper.id) ? 1 : 0)
+      );
+      const orderChanged = depthOrder.some((entry, index) => entry !== paintedOrder[index]);
+      if (orderChanged && !nodeLayer.contains(document.activeElement)) {
         for (const { group } of depthOrder) nodeLayer.append(group);
+        paintedOrder = depthOrder;
+      }
+
+      // Labels do not hold keyboard focus and stay painted above all spheres in depth order.
+      const labelOrderChanged = depthOrder.some((entry, index) => entry !== paintedLabelOrder[index]);
+      if (labelOrderChanged) {
+        for (const { title } of depthOrder) labelLayer.append(title);
+        paintedLabelOrder = depthOrder;
       }
 
       for (const { edge, source, target, group, hit, line } of edges) {
         const a = source.screen, b = target.screen;
-        const distance = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const dx = (b.x - a.x) / distance, dy = (b.y - a.y) / distance;
-        const start = Math.min(a.radius, distance * .35);
-        const end = Math.min(b.radius + 4, distance * .35);
-        const curve = Math.min(14, distance * .12);
-        const shape = `M ${a.x + dx * start} ${a.y + dy * start} Q ${(a.x + b.x) / 2 - dy * curve} ${(a.y + b.y) / 2 + dx * curve} ${b.x - dx * end} ${b.y - dy * end}`;
+        const shape = citationPath(
+          a,
+          b,
+          edge.source === edge.target,
+          String(edge.source) < String(edge.target) ? 1 : -1,
+        );
         const active = edge.id === edgeId;
         group.setAttribute("aria-pressed", String(active));
         hit.setAttribute("d", shape);
         line.setAttribute("d", shape);
-        line.setAttribute("stroke", active ? "#b6682d" : "#68869b");
         line.setAttribute("stroke-width", active ? "2.8" : "1.3");
         line.setAttribute("opacity", active ? "1" : nodeId && edge.source !== nodeId && edge.target !== nodeId ? ".33" : ".76");
-        line.setAttribute("marker-end", `url(#${id}-${active ? "active-edge" : "edge"})`);
       }
     }
 
@@ -193,6 +335,10 @@
     }
 
     function setZoom(value) {
+      if (destroyed) return;
+      if (!Number.isFinite(value)) {
+        throw new TypeError("缩放值必须是有限数值");
+      }
       zoom = clamp(value, minimumZoom, maximumZoom);
       onZoom(zoom);
       scheduleDraw();
@@ -203,38 +349,62 @@
       if (event.target !== svg || !(event.key in steps)) return;
       event.preventDefault();
       rotate(...steps[event.key]);
-    });
+    }, { signal });
     svg.addEventListener("wheel", (event) => {
       event.preventDefault();
+      if (!Number.isFinite(event.deltaY) || event.deltaY === 0) return;
       setZoom(zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
-    }, { passive: false });
+    }, { passive: false, signal });
     svg.addEventListener("pointerdown", (event) => {
       if (pointer || event.button !== 0 || event.target.closest("[role=button]")) return;
+      event.preventDefault();
+      svg.focus({ preventScroll: true });
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
       svg.setPointerCapture(event.pointerId);
       svg.classList.add("is-dragging");
-    });
+    }, { signal });
     svg.addEventListener("pointermove", (event) => {
       if (pointer?.id !== event.pointerId) return;
       rotate((event.clientX - pointer.x) * .008, (event.clientY - pointer.y) * .008);
       pointer.x = event.clientX;
       pointer.y = event.clientY;
-    });
+    }, { signal });
     function release(event) {
       if (pointer?.id !== event.pointerId) return;
       pointer = null;
       svg.classList.remove("is-dragging");
       if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
     }
-    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) svg.addEventListener(name, release);
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) svg.addEventListener(name, release, { signal });
 
     host.replaceChildren(svg);
     draw();
     return {
-      setSelection(nextNode, nextEdge) { nodeId = nextNode; edgeId = nextEdge; scheduleDraw(); },
+      setSelection(nextNode, nextEdge) {
+        if (destroyed) return;
+        nodeId = nextNode;
+        edgeId = nextEdge;
+        scheduleDraw();
+      },
       setZoom,
-      reset() { yaw = startYaw; pitch = startPitch; setZoom(1); },
-      destroy() { destroyed = true; cancelAnimationFrame(pendingFrame); svg.remove(); },
+      reset() {
+        if (destroyed) return;
+        yaw = startYaw;
+        pitch = startPitch;
+        setZoom(1);
+      },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        cancelAnimationFrame(pendingFrame);
+        pendingFrame = 0;
+        controller.abort();
+        const pointerId = pointer?.id;
+        pointer = null;
+        if (pointerId != null && svg.hasPointerCapture(pointerId)) svg.releasePointerCapture(pointerId);
+        svg.classList.remove("is-dragging");
+        svg.remove();
+      },
     };
   }
 

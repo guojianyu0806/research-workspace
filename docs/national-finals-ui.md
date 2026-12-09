@@ -1,8 +1,8 @@
 # 研序国赛版 · 引用图谱前端设计与动效协作方案
 
-本说明面向「传智杯 AI 大模型创新应用挑战赛」国赛版前端协作，基于当前工作区 `codex/national-finals-yanxu` 检出的已跟踪源文件（`index.html`、`explore.js`、`explore.css`、`graph-3d.js`、`modern-theme.css`、`navigation-motion.css`、`navigation-motion.js`、`shell.css`、`shell.js`、`styles.css` 与 `README.md`）整理。
+本说明面向「传智杯 AI 大模型创新应用挑战赛」国赛版前端协作，基于当前工作区 `codex/national-finals-yanxu` 检出的已跟踪源文件（`index.html`、`explore.js`、`explore.css`、`graph-3d.js`、`graph.py`、`modern-theme.css`、`navigation-motion.css`、`navigation-motion.js`、`shell.css`、`shell.js`、`styles.css` 与 `README.md`）整理。
 
-本轮仅新增两份文件：样式增强层 `research_workspace/static/national-graph.css` 与本设计协作文档；未修改已有 HTML/JS/配置，亦未产生 Git 提交。
+2026-12-07 首轮完成样式层与方案初稿；2026-12-09 完成与 Codex 的协同实现（3D 建模渲染、后端布局防御、前端交互收尾）、两轮 Codex 全量总审查及两轮实机浏览器终审验收（详见第 4、5 节）。
 
 ---
 
@@ -98,49 +98,50 @@
 
 ---
 
-## 4. 本轮已完成项
+## 4. 协同已完成项（2026-12-09 终审定版）
 
-1. **新增样式层** `research_workspace/static/national-graph.css`（全部规则限定在 `.explore-graph` 作用域内）：
-   - 顶栏按钮反馈与 `.ex-graph-scope` 语料状态条；
-   - `.ex-graph-layout` 宽屏配比与 `.ex-graph-details` 粘性阅读容器；
-   - `.ex-graph-toolbar` 浮岛/停靠双形态、`.ex-graph-view-switch` 分段滑块（兼容 `data-graph-mode` 与未来 `data-motion-ready`）、`.ex-graph-mode-button[data-graph-view]`、`aria-pressed`、缩放按钮、等宽缩放读数与复位按钮；
-   - `.ex-graph-host` 的 2D/3D 双舞台背景与 `.ex-graph-mode-hint`、动态 `.ex-graph-legend`；
-   - `.ex-graph-3d` 球体/连线悬停与焦点反馈、悬停/聚焦即刻显影 3D 标题，以及 2D 图谱边清晰度与上下文降噪；
-   - `.ex-graph-details` 三层信息结构、琥珀色证据摘录卡与高显性原文定位按钮；
-   - 空态、390px 窄屏、`pointer: coarse` 触控目标与 `prefers-reduced-motion: reduce` 全覆盖。
-2. **新增协作说明** `docs/national-finals-ui.md`（本文档）。
-3. **静态自检**：已核对 CSS 括号匹配与全部选择器同 `explore.js`、`graph-3d.js`、`explore.css`、`modern-theme.css`、`styles.css` 的类名/属性一致，确认未修改任何既有文件。
+本轮采用「前端主审主导交互/样式/终审验收 + Codex 负责 3D SVG 建模与后端布局 + 返工后再走 Codex 总审查与实机复验」的闭环流程，共落地以下变更：
+
+1. **样式与微动效层**（`research_workspace/static/national-graph.css` + `research_workspace/static/index.html`）：
+   - 在 `index.html` 中置于 `modern-theme.css` 之后挂载 `national-graph.css?v=20261209-national3`，同步刷新 `graph-3d.js` 与 `explore.js` 缓存参数；
+   - 顶栏按钮反馈、`.ex-graph-scope` 语料状态条、宽屏 `340px`/`372px` 右栏配比与粘性阅读容器（含 `scroll-margin-top: 12px`）；
+   - `.ex-graph-toolbar` 浮岛/顶部停靠双形态、`.ex-graph-view-switch` 分段滑块（纯 CSS 滑块兼容 `data-graph-mode` 与 `[data-motion-ready]`）、缩放与复位控件；
+   - `.ex-graph-host` 2D 制图纸与 3D 景深舞台双氛围、`.ex-graph-mode-hint` 状态提示条与随模式同步的 3D 球体图例；
+   - 3D 边通过共享 CSS 变量 `--spatial-edge-color` 同步驱动 `.ex-spatial-edge-line` 与每边独立 `.ex-spatial-edge-arrow`，消除悬停/聚焦/选中期间的曲线与箭头色差；新增 `.ex-spatial-labels` / `.ex-spatial-label` 独立标题图层样式（显隐由 JS `visibility` 单一控制）；
+   - `.ex-graph-details` 三层信息层级、琥珀色证据摘录卡与 `44px` 高显性「查看第 N 页的原文依据 →」行动按钮；
+   - 空态、390px 窄屏、`pointer: coarse` 触控目标与 `prefers-reduced-motion: reduce` 规则全覆盖。
+2. **前端交互与无障碍增强**（`research_workspace/static/explore.js`）：
+   - 当 `spatialAvailable === true` 且用户未显式切换模式时默认进入 `3d` 视图；一旦用户显式点击切换（含加载期间点击当前模式），`userSelectedMode` 记住用户选择并在刷新后保持；无 3D 数据或挂载异常时静默回退 `2d`；
+   - 首次选中节点/连线后自动折叠 `.ex-method`，让证据摘录与原文跳转按钮直接位于首屏焦点；
+   - 新增基于实际渲染几何（`asideTop >= visualBottom - 8`）的 `revealDetailOnNarrowViewport()`，在 `@container (max-width: 1000px)` 与 `@media (max-width: 959px)` 两种单栏堆叠触发场景下均温和滚动展示证据栏，并尊重 `prefers-reduced-motion: reduce`；
+   - `.ex-graph-selection` 增加 `aria-live="polite"`；2D 边补齐含起止标题的 `aria-label`、`aria-pressed` 同步与 `fill="context-stroke"` 箭头同色。
+3. **3D 建模渲染与后端布局加固**（由 Codex 协同设计并经双轮审查）：
+   - `research_workspace/static/graph-3d.js`：每边独立 `<marker>` + `--spatial-edge-color` 变量同色；新增 `citationPath()` 沿真实二次 Bézier 曲线精确二分裁剪球面端点并兼容自环与近距离/重合投影；新增位于球体之上的独立 `<g class="ex-spatial-labels">` 标题图层（解决首轮实机截图中前景球体遮挡深层激活节点标题的问题）；优化 `paintedOrder` / `paintedLabelOrder` 深度排序与键盘焦点保护；增加包围球 `pixelsPerUnit` 初始入框、防负/非有限 `safePageRank`、`setZoom` 有限数校验与 `AbortController` 统一监听清理；
+   - `research_workspace/graph.py`：`citation_scene()` 忽略缺失/悬空端点边与自环度数，BFS 邻接按 `sorted(new_neighbors)` 确定性遍历；
+   - `tests/test_graph.py`：新增 16 项 3D 布局与接口边界回归测试（空图、单节点、自环、互引、循环、多连通分量、悬空边、输入不可变、32 节点 chain/star/cycle/complete 乱序稳定性、`layout=2d` 与 `layout=4d -> 422`）。
 
 ---
 
-## 5. 待 Codex 接线与验收事项
+## 5. 双轮审查与最终验收记录（2026-12-09）
 
-### 5.1 必做接线（P0）
+### 5.1 审查—返工—复审闭环
 
-1. **挂载样式表**：在 `research_workspace/static/index.html` 中，于 `modern-theme.css` **之后**加入：
-   ```html
-   <link rel="stylesheet" href="/static/national-graph.css?v=20261207-national-graph1">
-   ```
-2. **确认默认首屏视图模式（`explore.js` L481 / L868）**：
-   - 现状默认 `let mode = "2d"`。建议评估在 `spatialAvailable === true` 且用户尚未手动切换过模式时默认展示 `"3d"`（失败或不可用时沿用现有逻辑静默回退 `"2d"`），让国赛评审进入即见三维图谱；
-   - 若现有浏览器自动化测试断言初次打开为 2D 节点选择器（`.ex-network-node`），则保留默认 `"2d"` 或同步更新专项测试。
+- **第一轮 Codex 总审查**：`VERDICT: PASS`（P0/P1/P2 均为 0），提示 2 处边界（加载中同模式点击偏好、窄容器与视口断点一致性）。
+- **第一轮实机浏览器验收**：大部分项通过，但视觉审阅截图发现 1 处真实 3D 遮挡缺陷——选中 `3 → 1` 引用边时，前景蓝色节点 4 覆盖并裁切了较深节点 3 标题左侧文字。随即退回返工：协同 Codex 在 `graph-3d.js` 引入独立 `ex-spatial-labels` 图层并清理 `national-graph.css` 旧 `text:last-of-type` 选择器，同时收紧 `explore.js` 上述 2 处边界并升级缓存版本至 `?v=20261209-national3`。
+- **第二轮 Codex 全量复审**：`VERDICT: PASS`（P0/P1/P2 均为 0），确认标题遮挡、模式偏好、单栏几何判定与后端变更均无已知回归。
+- **第二轮实机浏览器终审复验**：全部视觉截图与交互闭环复验通过，**最终验收结论：PASS**。
 
-### 5.2 建议的轻量 HTML/JS 增强（P1/P2，可选）
+### 5.2 验收结果明细
 
-1. **3D 边悬停/聚焦箭头同色（`graph-3d.js` L71）**：将 `<marker>` 内 `<path>` 的 `fill` 设为 `context-stroke`（或为 hover/focus 切换激活箭头），使鼠标悬停或键盘聚焦 3D 引用边时箭头与线段同步变为琥珀色/钴蓝色。
-2. **选中后自动折叠方法说明（`explore.js` L522 / L680–687）**：当用户首次点击节点或连线（或处于 `<=959px` 单栏模式）时，将 `method.open = false`，减少右栏高度占用，确保「查看第 N 页的原文依据 →」更直接处于首屏可视区。
-3. **窄屏选中后反馈引导（`explore.js`）**：在单栏堆叠模式下（`window.matchMedia('(max-width: 959px)').matches`），点击图谱节点或连线后可温和滚动 `.ex-graph-details` 顶部入屏（尊重 `prefers-reduced-motion: reduce` 时用 `behavior: "auto"`），避免移动端用户误以为点击无响应。
-4. **2D 边无障碍对齐（`explore.js` L675 / L812）**：为 2D `.ex-network-edge` 补充包含起止标题的 `aria-label`（与 `graph-3d.js` L110 一致）并在 `highlightSelection()` 中同步 `aria-pressed`。
-5. **共享动效指示器（可选，`navigation-motion.js` L4）**：若希望 `.ex-graph-view-switch` 纳入全站 JS 共享滑块，只需将其加入 `selector`；`national-graph.css` 已预留 `[data-motion-ready]` 兼容规则，不接入亦可由纯 CSS 滑块独立工作。
+- [x] **自动化回归与静态校验**：`node --check graph-3d.js / explore.js` 通过；`national-graph.css` 括号平衡 `163/163`、规则全部限定于 `.explore-graph`；`pytest -o addopts='' -q tests/test_graph.py` **35 passed**（0 failed）。
+- [x] **桌面端渲染（1440×900）**：默认进入 3D 视图，分段滑块、景深舞台、右栏粘性滚动与三层信息层级清晰，零横向溢出，0 控制台/网络报错。
+- [x] **3D 交互、独立标题层与箭头同色**：拖拽旋转、缩放/复位、方向键旋转、Tab 焦点框不裁切均正常；选中 `3 → 1` 边后，节点 3 标题完整悬浮于节点 4 之上零裁切，悬停节点 2 即时显示标题且移开后恢复隐藏；3D 边在悬停与选中状态下曲线与箭头颜色一致。
+- [x] **原文定位往返闭环**：点击 `44px` 高的「查看第 2 页的原文依据 →」成功打开 PDF 第 2 页并定位琥珀色 `原文证据` 高亮框；点击「返回引用图谱」完整恢复 3D 模式、选中边与 `CITATION EVIDENCE` 面板。
+- [x] **2D 平面视图与偏好保持**：切换至 `平面` 模式后 2D 图谱、选中琥珀色连线与 `context-stroke` 箭头均清晰渲染；点击「更新引用图谱」后保持用户选定的 `2d` 模式不跳回。
+- [x] **390px 窄屏（390×844）与防串扰**：工具栏自动转为顶部停靠单行条（`toolbar.bottom = 255.09 <= host.top + 2`），零遮挡节点、零横向溢出；点击节点后右栏详情自动平滑滚入视口；切至「发现与追踪」模块确认零样式串扰。
+- [x] **空库状态**：在隔离新账号 `EmptyCheck`（0 文献）下确认显示 `.ex-empty` 居中空态，`.ex-graph-toolbar` 与 `.ex-graph-mode-hint` 均隐藏，0 报错。
+- [ ] **运行期 `prefers-reduced-motion: reduce` 媒体模拟（边界说明）**：当前内置浏览器沙箱不支持 `page.emulateMedia`，故未做运行期媒体查询切换截图；已通过 `national-graph.css` 静态规则核对（全局禁用 `.explore-graph` 及伪元素 `animation`/`transition`/交互位移）及 `explore.js` 滚动 `behavior: reduced ? "auto" : "smooth"` 代码审查确认逻辑完整，建议在真机 Chrome DevTools Rendering 面板做一次快速目视确认。
 
-### 5.3 待 Codex 执行的实际浏览器与回归验收
+### 5.3 待留存的本地版本收尾
 
-因本轮未修改 `index.html` 且未启动本地服务，以下项目需在 Codex 接线后通过真实浏览器与回归测试确认：
-
-- [ ] **桌面端渲染（1440×900 / 1280×800）**：加载 `national-graph.css` 后，2D/3D 模式切换滑块平滑，3D 舞台背景与透视地板无杂乱感，右栏粘性滚动正常，不出现横向滚动条。
-- [ ] **3D 交互与标签**：拖拽旋转、滚轮缩放、`−`/`+`/`复位` 流畅无卡顿；悬停或 Tab 聚焦任意 3D 球体时论文标题即时出现且不遮挡箭头；点击节点/连线后右栏证据卡与高亮端点同步。
-- [ ] **原文定位往返闭环**：点击证据卡的 **查看第 N 页的原文依据 →** 成功打开对应 PDF 页面并高亮证据；点击 **← 返回引用图谱** 完整恢复图谱模式、选中状态与滚动位置；未确认关系与文献身份依据内的原文跳转同样正常。
-- [ ] **390px 窄屏（390×844）**：工具栏自动停靠在图谱顶部，零遮挡节点、零横向溢出；触控按钮尺寸 `>= 40px–44px`；画布与右栏堆叠阅读顺畅。
-- [ ] **空态与异常回退**：无文献空库、加载中、以及人为令 3D 坐标缺失触发回退 2D 时，工具栏/提示条显隐符合预期且界面整洁。
-- [ ] **键盘与减少动态效果**：纯键盘 Tab 可达分段切换、缩放、复位、3D 画布（方向键旋转）、节点、引用边与原文跳转按钮，焦点框不被裁切；开启系统/浏览器 `prefers-reduced-motion: reduce` 后无位移与动画残留，状态切换仍清晰准确。
-- [ ] **既有自动化回归**：确认 `pytest` 与既有浏览器验收脚本无选择器或布局回归（尤其验证 `.explore-discovery` 页面样式零串扰）。
+- 以上改动均位于当前 `codex/national-finals-yanxu` 工作区，尚未执行 `git commit` 或外部推送；可按 `AGENTS.md` 规范经人工确认后分阶段本地提交。

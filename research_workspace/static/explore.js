@@ -479,6 +479,7 @@
     let requestSequence = 0;
     let graph = null;
     let mode = "2d";
+    let userSelectedMode = false;
     let spatialAvailable = false;
     let spatial = null;
     let selectedNode = null;
@@ -518,6 +519,7 @@
     visual.append(toolbar, graphHost, modeHint, legend);
     const aside = node("aside", "ex-graph-details");
     const detail = node("div", "ex-graph-selection");
+    detail.setAttribute("aria-live", "polite");
     const method = node("details", "ex-method");
     method.open = true;
     method.append(node("summary", "", "如何理解这个图谱"));
@@ -682,15 +684,25 @@
       updateTypography();
       scheduleTypography();
     }
+    function revealDetailOnNarrowViewport() {
+      const asideTop = aside.getBoundingClientRect().top;
+      const visualBottom = visual.getBoundingClientRect().bottom;
+      if (asideTop < visualBottom - 8) return;
+      if (asideTop >= 0 && asideTop <= window.innerHeight * 0.55) return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      aside.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    }
     function openEdge(edge) {
       if (!selectedEdge && !selectedNode) method.open = false;
       selectedEdge = edge; selectedNode = null;
       highlightSelection(); renderDetail();
+      revealDetailOnNarrowViewport();
     }
     function openNode(identifier) {
       if (!selectedEdge && !selectedNode) method.open = false;
       selectedNode = identifier; selectedEdge = null;
       highlightSelection(); renderDetail();
+      revealDetailOnNarrowViewport();
     }
     function renderDetail() {
       detail.replaceChildren();
@@ -744,7 +756,9 @@
       typographyFrame = 0;
     }
     function switchMode(next) {
-      if (next === mode || (next === "3d" && !spatialAvailable)) return;
+      if (next === "3d" && !spatialAvailable) return;
+      userSelectedMode = true;
+      if (next === mode) return;
       mode = next;
       drawGraph();
     }
@@ -786,7 +800,7 @@
       svg = svgNode("svg", { viewBox: "0 0 1000 700", class: "ex-network-svg", "aria-label": "可交互的局域论文引用图谱" });
       const defs = svgNode("defs");
       const marker = svgNode("marker", { id: `${uid}-arrow`, markerWidth: 7, markerHeight: 7, refX: 6, refY: 3.5, orient: "auto", markerUnits: "userSpaceOnUse" });
-      marker.append(svgNode("path", { d: "M0 0 L7 3.5 L0 7 Z", fill: "#6b9798" }));
+      marker.append(svgNode("path", { d: "M0 0 L7 3.5 L0 7 Z", fill: "context-stroke" }));
       defs.append(marker); svg.append(defs);
       viewport = svgNode("g"); svg.append(viewport);
       const positions = new Map();
@@ -875,6 +889,7 @@
               point.every((coordinate) => Number.isFinite(coordinate) && Math.abs(coordinate) <= 1);
           });
         if (!spatialAvailable) mode = "2d";
+        else if (!userSelectedMode) mode = "3d";
         selectedNode = null; selectedEdge = null;
         const localCount = graph.nodes.filter((item) => item.kind === "local_document").length;
         const externalCount = graph.nodes.length - localCount;

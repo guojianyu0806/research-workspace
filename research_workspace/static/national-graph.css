@@ -99,6 +99,7 @@
   border-radius: var(--ng-radius);
   box-shadow: var(--ng-shadow);
   padding: 20px;
+  scroll-margin-top: 12px;
 }
 
 @container (min-width: 1001px) {
@@ -383,6 +384,10 @@
    5. 3D 透视图谱（.ex-graph-3d）交互、焦点与标签可读性
    ========================================================================== */
 
+.explore-graph .ex-graph-3d {
+  touch-action: none;
+}
+
 .explore-graph .ex-graph-3d .ex-spatial-node,
 .explore-graph .ex-graph-3d .ex-spatial-edge {
   cursor: pointer;
@@ -415,36 +420,69 @@
   filter: drop-shadow(0 0 11px rgba(49, 92, 230, 0.54));
 }
 
-/* 悬停或键盘聚焦任意 3D 节点时即刻显示标题，避免仅依赖延时原生 tooltip */
-.explore-graph .ex-graph-3d .ex-spatial-node:hover text:last-of-type,
-.explore-graph .ex-graph-3d .ex-spatial-node:focus-visible text:last-of-type {
-  visibility: visible;
+/* 独立标题图层（位于球体之上，避免前景球体遮挡激活/悬停节点的标题） */
+.explore-graph .ex-graph-3d .ex-spatial-labels,
+.explore-graph .ex-graph-3d .ex-spatial-label {
+  pointer-events: none;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-label {
+  fill: #203d53;
+  stroke: #f5f9fc;
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-label.is-hovered {
   fill: #152b44;
   stroke: #ffffff;
   stroke-width: 3.4px;
+  font-weight: 700;
 }
 
-.explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"] text:last-of-type {
+.explore-graph .ex-graph-3d .ex-spatial-label.is-active {
   fill: var(--ng-evidence-strong);
-  font-weight: 700;
   stroke: #fffaf2;
   stroke-width: 3.4px;
+  font-weight: 700;
 }
 
-.explore-graph .ex-graph-3d .ex-spatial-edge-line {
+/* 共享 CSS 变量驱动 3D 边与箭头同色，避免 hover/focus 期间曲线与箭头颜色脱节 */
+.explore-graph .ex-graph-3d .ex-spatial-edge {
+  --spatial-edge-color: #68869b;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge:hover {
+  --spatial-edge-color: #b6682d;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge:focus-visible {
+  --spatial-edge-color: var(--ng-accent);
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge[aria-pressed="true"] {
+  --spatial-edge-color: #b6682d;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge .ex-spatial-edge-line {
+  stroke: var(--spatial-edge-color);
   stroke-linecap: round;
-  transition: stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease, filter 150ms ease;
+  transition: stroke-width 150ms ease, opacity 150ms ease, filter 150ms ease;
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge .ex-spatial-edge-arrow {
+  fill: var(--spatial-edge-color);
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-edge:hover .ex-spatial-edge-line {
-  stroke: #b6682d;
   stroke-width: 2.6px;
   opacity: 1;
   filter: drop-shadow(0 0 4px rgba(182, 104, 45, 0.34));
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-edge:focus-visible .ex-spatial-edge-line {
-  stroke: var(--ng-accent);
   stroke-width: 3px;
   opacity: 1;
   filter: drop-shadow(0 0 5px rgba(49, 92, 230, 0.44));
@@ -454,6 +492,10 @@
   stroke-width: 3px;
   opacity: 1;
   filter: drop-shadow(0 0 5px rgba(182, 104, 45, 0.4));
+}
+
+.explore-graph .ex-graph-3d .ex-spatial-edge[aria-pressed="true"]:focus-visible .ex-spatial-edge-line {
+  filter: drop-shadow(0 0 6px rgba(49, 92, 230, 0.55));
 }
 
 /* ==========================================================================
