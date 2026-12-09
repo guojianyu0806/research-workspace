@@ -17,18 +17,131 @@ _slots = threading.BoundedSemaphore(2)
 STOP = set('a an the is are was were be been of to in on for with by and or it this that how what does do can which we from'.split())
 
 
+# Explicit retrieval hints, not translations or factual assertions.
+# Keep this table conservative: no acronym guessing or generated synonyms.
+_CHINESE_TERM_ALIASES = (
+    ('多头自注意力', 'multi-head self-attention'),
+    ('多头注意力', 'multi-head attention'),
+    ('自注意力机制', 'self-attention'),
+    ('自注意力', 'self-attention'),
+    ('交叉注意力', 'cross-attention'),
+    ('注意力机制', 'attention mechanism'),
+    ('注意力', 'attention'),
+    ('位置编码', 'positional encoding'),
+    ('掩码语言模型', 'masked language model'),
+    ('检索增强生成', 'retrieval augmented generation'),
+    ('层归一化', 'layer normalization'),
+    ('批归一化', 'batch normalization'),
+    ('残差连接', 'residual connection'),
+    ('前馈神经网络', 'feed-forward neural network'),
+    ('前馈网络', 'feed-forward network'),
+    ('词嵌入', 'word embeddings'),
+    ('预训练', 'pretraining'),
+    ('微调', 'fine-tuning'),
+    ('消融实验', 'ablation study'),
+    ('编码器', 'encoder'),
+    ('非自回归解码器', 'non-autoregressive decoder'),
+    ('自回归解码器', 'autoregressive decoder'),
+    ('解码器', 'decoder'),
+    ('困惑度', 'perplexity'),
+    ('交叉熵损失', 'cross-entropy loss'),
+    ('交叉熵', 'cross-entropy'),
+    ('损失函数', 'loss function'),
+    ('参考文献', 'references'),
+    ('引用关系', 'citation relationships'),
+    ('束搜索', 'beam search'),
+    ('对比学习', 'contrastive learning'),
+    ('半监督学习', 'semi-supervised learning'),
+    ('弱监督学习', 'weakly supervised learning'),
+    ('监督学习', 'supervised learning'),
+    ('无监督学习', 'unsupervised learning'),
+    ('自监督学习', 'self-supervised learning'),
+    ('强化学习', 'reinforcement learning'),
+    ('深度学习', 'deep learning'),
+    ('神经网络', 'neural network'),
+    ('梯度下降', 'gradient descent'),
+    ('反向传播', 'backpropagation'),
+    ('过拟合', 'overfitting'),
+    ('正则化', 'regularization'),
+    ('超参数', 'hyperparameters'),
+    ('训练集', 'training set'),
+    ('验证集', 'validation set'),
+    ('测试集', 'test set'),
+    ('准确率', 'accuracy'),
+    ('精确率', 'precision'),
+    ('召回率', 'recall'),
+)
+
+_CHINESE_TERM_MAP = dict(_CHINESE_TERM_ALIASES)
+
+# Regex alternatives are tried in order at the same position.
+# Longest first prevents "多头注意力" from becoming "attention", and
+# explicit compound entries (e.g. "半监督学习", "非自回归解码器") prevent
+# falling back to narrower/different base terms.
+# The English branch preserves ASCII identifiers including C++/C# suffixes
+# and versioned names like GPT-4.1 without grabbing trailing punctuation.
+_BRIDGE_PARTS = re.compile(
+    r'(?P<term>'
+    + '|'.join(
+        re.escape(term)
+        for term in sorted(_CHINESE_TERM_MAP, key=lambda term: -len(term))
+    )
+    + r')|(?P<english>[A-Za-z0-9]+(?:[-_./+][A-Za-z0-9]+)*(?:\+\+|#)?)'
+)
+
+
 def query_variants(query):
-    """Small explicit English terminology aliases, never generated assertions."""
+    """Deterministic offline ranking hints; preserve the original query."""
     rewritten = query
-    rules = [(r'\b(?:missing|hidden) words\b', 'masked tokens'),
-             (r'\bboth directions\b', 'bidirectional'),
-             (r'\bword vectors\b', 'token embeddings')]
+    # Preserve legacy patterns, order, replacement behavior and audit format.
+    rules = [
+        (r'\b(?:missing|hidden) words\b', 'masked tokens'),
+        (r'\bboth directions\b', 'bidirectional'),
+        (r'\bword vectors\b', 'token embeddings'),
+    ]
     used = []
     for pattern, replacement in rules:
         if re.search(pattern, rewritten, re.I):
             rewritten = re.sub(pattern, replacement, rewritten, flags=re.I)
-            used.append({'pattern':pattern, 'replacement':replacement})
-    return [query] + ([rewritten] if rewritten != query else []), used
+            used.append({'pattern': pattern, 'replacement': replacement})
+
+    queries = [query]
+    if rewritten != query:
+        queries.append(rewritten)
+
+    parts = []
+    seen_parts = set()
+    seen_terms = set()
+
+    # Scan the legacy-rewritten query so mixed queries also retain its aliases.
+    # Chinese matches are non-overlapping and emitted in textual order.
+    for match in _BRIDGE_PARTS.finditer(rewritten):
+        term = match.group('term')
+        if term is not None:
+            replacement = _CHINESE_TERM_MAP[term]
+            if term not in seen_terms:
+                used.append({
+                    'pattern': re.escape(term),
+                    'replacement': replacement,
+                })
+                seen_terms.add(term)
+            part = replacement
+        else:
+            part = match.group('english')
+
+        # Deduplicate whole terms/tokens, never split an English term phrase.
+        key = part.casefold()
+        if key not in seen_parts:
+            parts.append(part)
+            seen_parts.add(key)
+
+    # Ordinary Chinese and English-only queries do not gain a bridge variant.
+    if seen_terms:
+        bridge = ' '.join(parts)
+        if bridge not in queries:
+            queries.append(bridge)
+
+    return queries, used
 
 
 class ReaderSearch:
@@ -119,6 +232,8 @@ class ReaderSearch:
         result['local_aliases'] = aliases
         if re.search(r'[\u3400-\u9fff]', search_query):
             result['warnings'].append('本地向量模型主要面向英文；中文检索效果有限，可补充英文检索词。不会自动调用付费模型翻译。')
+            if any(re.search(r'[\u3400-\u9fff]', alias['pattern']) for alias in aliases):
+                result['warnings'].append('已使用本地显式中英术语对照辅助排序；对照项不是整句自动翻译，也不构成事实断言。')
         canonical = {b.block_id:b for b in blocks}
         lexical_index = IntelligenceService._lexical_index(blocks)
         lexical_query = ' '.join(t for t in IntelligenceService._search_terms(' '.join(queries)) if t not in STOP)

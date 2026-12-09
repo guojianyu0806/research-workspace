@@ -147,6 +147,7 @@ h1,h2,h3,p{margin:0}
 .search-english p{margin-top:7px;line-height:1.7}
 .search-audit{padding:10px 12px;margin-bottom:12px;border:1px solid var(--line);border-radius:7px;background:var(--surface,#f5f7fc);font-size:14px;line-height:1.7;overflow-wrap:anywhere}
 .search-audit p+p{margin-top:6px}
+.search-audit .search-alias-note{color:var(--primary);font-weight:500}
 .search-audit-details summary{cursor:pointer;color:var(--muted);margin-top:5px}
 .search-results .hit-text{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .library-history-toggle{margin:0 16px 10px;align-self:flex-start;font-size:14px;line-height:1.7}

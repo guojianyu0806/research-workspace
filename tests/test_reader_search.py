@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from research_workspace.api import create_app
 from research_workspace.library import Library, LibraryError
-from research_workspace.reader_search import ReaderSearch
+from research_workspace.reader_search import ReaderSearch, query_variants
 from research_workspace.semantic import SemanticIndex
 
 
@@ -187,3 +187,170 @@ def test_unrelated_midrange_similarity_is_below_candidate_floor(tmp_path):
         async def rank(self,queries,blocks,**kwargs):
             return [blocks[0].model_copy(update={'score':.61})],{'status':'applied'}
     assert ReaderSearch(lib,semantic=Weak()).search('off topic',mode='semantic')['hits']==[]
+
+
+@pytest.mark.parametrize(
+    'query, bridge, expected_aliases',
+    [
+        ('注意力机制', 'attention mechanism', [('注意力机制', 'attention mechanism')]),
+        (
+            '位置编码和多头注意力，位置编码',
+            'positional encoding multi-head attention',
+            [('位置编码', 'positional encoding'), ('多头注意力', 'multi-head attention')],
+        ),
+        (
+            '多头自注意力与自监督学习、交叉熵损失',
+            'multi-head self-attention self-supervised learning cross-entropy loss',
+            [
+                ('多头自注意力', 'multi-head self-attention'),
+                ('自监督学习', 'self-supervised learning'),
+                ('交叉熵损失', 'cross-entropy loss'),
+            ],
+        ),
+        ('BERT 掩码语言模型', 'BERT masked language model', [('掩码语言模型', 'masked language model')]),
+        (
+            'BERT-base 的词嵌入与 GPT-2 的解码器',
+            'BERT-base word embeddings GPT-2 decoder',
+            [('词嵌入', 'word embeddings'), ('解码器', 'decoder')],
+        ),
+        (
+            '自注意力机制和自注意力',
+            'self-attention',
+            [('自注意力机制', 'self-attention'), ('自注意力', 'self-attention')],
+        ),
+        (
+            '半监督学习与非自回归解码器',
+            'semi-supervised learning non-autoregressive decoder',
+            [
+                ('半监督学习', 'semi-supervised learning'),
+                ('非自回归解码器', 'non-autoregressive decoder'),
+            ],
+        ),
+        (
+            '弱监督学习与自回归解码器',
+            'weakly supervised learning autoregressive decoder',
+            [
+                ('弱监督学习', 'weakly supervised learning'),
+                ('自回归解码器', 'autoregressive decoder'),
+            ],
+        ),
+        (
+            'C++ 神经网络与 GPT-4.1 位置编码',
+            'C++ neural network GPT-4.1 positional encoding',
+            [('神经网络', 'neural network'), ('位置编码', 'positional encoding')],
+        ),
+        (
+            'C# 编码器实现',
+            'C# encoder',
+            [('编码器', 'encoder')],
+        ),
+    ],
+)
+def test_chinese_term_bridge(query, bridge, expected_aliases):
+    queries, aliases = query_variants(query)
+    assert queries == [query, bridge]
+    assert aliases == [{'pattern': term, 'replacement': replacement} for term, replacement in expected_aliases]
+
+
+@pytest.mark.parametrize('query', [
+    '小狗在哪里？',
+    '这篇文章主要讲了什么？',
+    'BERT 这篇文章主要讲了什么？',
+    'ordinary English query',
+])
+def test_non_terms_do_not_create_bridge(query):
+    assert query_variants(query) == ([query], [])
+
+
+@pytest.mark.parametrize(
+    'query, rewritten, expected_aliases',
+    [
+        (
+            'missing words in both directions',
+            'masked tokens in bidirectional',
+            [(r'\b(?:missing|hidden) words\b', 'masked tokens'), (r'\bboth directions\b', 'bidirectional')],
+        ),
+        (
+            'HIDDEN WORDS and word vectors',
+            'masked tokens and token embeddings',
+            [(r'\b(?:missing|hidden) words\b', 'masked tokens'), (r'\bword vectors\b', 'token embeddings')],
+        ),
+        (
+            'word vectors in both directions',
+            'token embeddings in bidirectional',
+            [(r'\bboth directions\b', 'bidirectional'), (r'\bword vectors\b', 'token embeddings')],
+        ),
+    ],
+)
+def test_legacy_english_aliases_exact_regression(query, rewritten, expected_aliases):
+    assert query_variants(query) == (
+        [query, rewritten],
+        [{'pattern': pattern, 'replacement': replacement} for pattern, replacement in expected_aliases],
+    )
+
+
+def test_mixed_query_preserves_legacy_variant_and_audit():
+    query = 'BERT missing words 掩码语言模型'
+    queries, aliases = query_variants(query)
+    assert queries == [
+        query,
+        'BERT masked tokens 掩码语言模型',
+        'BERT masked tokens masked language model',
+    ]
+    assert aliases == [
+        {'pattern': r'\b(?:missing|hidden) words\b', 'replacement': 'masked tokens'},
+        {'pattern': '掩码语言模型', 'replacement': 'masked language model'},
+    ]
+
+
+def test_bridge_reaches_lexical_search_offline_and_preserves_sources(tmp_path):
+    lib = Library(tmp_path)
+    add(lib, 'The encoder uses attention mechanism and positional encoding.')
+    captured = []
+
+    class Unavailable:
+        async def rank(self, queries, blocks, **kwargs):
+            captured.append(list(queries))
+            return [], {'status': 'unavailable'}
+
+    search = ReaderSearch(lib, semantic=Unavailable())
+    before_blocks, before_sources, _ = search.snapshot()
+    originals = {b.block_id: b.model_dump() for b in before_blocks}
+
+    result = search.search('注意力机制和位置编码')
+
+    assert captured == [['注意力机制和位置编码', 'attention mechanism positional encoding']]
+    assert result['ranking_queries'] == captured[0]
+    assert result['status'] == 'lexical_fallback'
+    assert result['hits']
+    assert result['model_calls'] == 0
+    assert result['network_used'] is False
+    assert any('中文' in warning for warning in result['warnings'])
+    assert any('不是整句自动翻译' in warning for warning in result['warnings'])
+
+    for hit in result['hits']:
+        original = originals[hit['block_id']]
+        for field in ('text', 'bbox', 'page', 'document_id', 'run_id'):
+            assert hit[field] == original[field]
+        assert hit['channels'] == ['keywords']
+
+    after_blocks, after_sources, _ = search.snapshot()
+    assert [b.model_dump() for b in after_blocks] == [b.model_dump() for b in before_blocks]
+    assert after_sources == before_sources
+
+
+def test_explicit_english_hint_keeps_existing_precedence(tmp_path):
+    lib = Library(tmp_path)
+    add(lib, 'The encoder uses positional encoding.')
+    captured = []
+
+    class Captured:
+        async def rank(self, queries, blocks, **kwargs):
+            captured.append(list(queries))
+            return [], {'status': 'applied'}
+
+    result = ReaderSearch(lib, semantic=Captured()).search('注意力机制', english_query='positional encoding')
+    assert captured == [['positional encoding']]
+    assert result['query'] == '注意力机制'
+    assert result['english_query'] == 'positional encoding'
+    assert result['local_aliases'] == []

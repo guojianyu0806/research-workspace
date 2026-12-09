@@ -601,6 +601,18 @@
       const meta = element("div", "search-audit");
       const labels = {searched:"本地语义检索",lexical_fallback:"已降级为关键词检索",semantic_unavailable:"语义检索未完成",busy:"本地检索繁忙",source_budget_exceeded:"超出检索范围",no_readable_text:"没有可读正文"};
       meta.append(element("p", "", `${labels[record.status] || "本地检索"} · ${record.source_snapshots?.length || 0} 份固定来源`));
+      const seenAliases = new Set();
+      const bilingualAliases = (record.local_aliases || []).filter(item => {
+        if (!item || !/[\u3400-\u9fff]/.test(String(item.pattern || "")) || !item.replacement) return false;
+        const key = `${item.pattern}→${item.replacement}`;
+        if (seenAliases.has(key)) return false;
+        seenAliases.add(key);
+        return true;
+      });
+      if (bilingualAliases.length) {
+        const pairs = bilingualAliases.map(item => `${item.pattern} → ${item.replacement}`).join("；");
+        meta.append(element("p", "search-alias-note", `本地术语对照：${pairs}`));
+      }
       (record.warnings || []).forEach(text => meta.append(element("p", "", text)));
       const explanation = element("details", "search-audit-details");
       explanation.append(element("summary", "", "范围与核对说明"), element("p", "", "候选片段按相关性排序，请结合上下文核对；不是自动生成的回答。"));
