@@ -155,3 +155,125 @@
   #moduleRoot .rm-document-bar .rm-muted { max-width: 42%; }
   #moduleRoot .rm-metadata-layout { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Task drafting and history. Keep the prompt ahead of the reference list. */
+#moduleRoot .rs-shell .rs-heading .rs-model-status {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+#moduleRoot .rs-model-status .rs-configuration {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8c530b;
+}
+#moduleRoot .rs-model-status .is-ready { color: #126959; }
+#moduleRoot .rs-model-status .rs-button { flex-shrink: 0; color: var(--primary); background: var(--paper); }
+#moduleRoot .rs-task-layout:not(.rs-has-task) .rs-task-sidebar {
+  grid-template-columns: minmax(0,1fr) clamp(280px,25vw,400px);
+  gap: var(--panel-gap);
+}
+#moduleRoot .rs-task-sidebar > .rs-card { padding: var(--panel-gap); background: var(--paper); }
+#moduleRoot .rs-task-form .rs-task-form-heading { margin-bottom: 10px; padding-bottom: 10px; }
+#moduleRoot .rs-task-form > :is(.rs-field,.rs-document-group) { margin-bottom: 12px; gap: 5px; }
+#moduleRoot .rs-task-form > .rs-field:first-of-type {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+#moduleRoot .rs-task-form > .rs-field:first-of-type .rs-input { max-width: 350px; flex: 1; }
+#moduleRoot .rs-task-prompt .rs-textarea { height: 115px; min-height: 88px; }
+#moduleRoot .rs-task-form > p:empty { display: none; }
+#moduleRoot .rs-task-form > button[type=submit] { margin: 4px 0 8px; min-height: 44px; }
+#moduleRoot .rs-document-group .rs-label { font-weight: 600; color: var(--ink); }
+#moduleRoot .rs-selected-count { color: var(--primary); margin-left: 12px; font-weight: 500; }
+#moduleRoot .rs-document-tools { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 8px; }
+#moduleRoot .rs-document-tools input[type=search] { flex: 1 1 180px; min-height: 38px; padding-block: 6px; }
+#moduleRoot .rs-document-tools label { margin: 0; }
+#moduleRoot .rs-document-choices {
+  max-height: 178px;
+  padding: 6px;
+  gap: 6px;
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+#moduleRoot .rs-task-layout:not(.rs-has-task) .rs-document-choices {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr));
+}
+#moduleRoot .rs-document-choice { padding: 9px; min-width: 0; }
+#moduleRoot .rs-document-choice:focus-within { box-shadow: inset 0 0 0 2px var(--primary); }
+#moduleRoot .rs-document-choice > span { gap: 2px; }
+#moduleRoot .rs-document-choice .rs-document-title { line-height: 1.45; }
+#moduleRoot .rs-document-choices > p { grid-column: 1 / -1; padding: 10px; margin: 0; }
+#moduleRoot .rs-history > p:only-child { margin: 0; padding: 10px 0; line-height: 1.8; }
+@media (max-width: 829px) {
+  #moduleRoot .rs-task-layout:not(.rs-has-task) .rs-task-sidebar { grid-template-columns: minmax(0,1fr); }
+  #moduleRoot .rs-shell .rs-heading .rs-model-status { order: 3; flex: 1 1 100%; }
+  #moduleRoot .rs-task-prompt .rs-textarea { height: 88px; }
+  #moduleRoot .rs-document-choices { max-height: 133px; }
+  #moduleRoot .rs-document-tools .rs-check-label { min-height: 30px; }
+}
+
+/* Public queries and local recommendations share the same search row. */
+#moduleRoot .ex-discovery-layout { gap: var(--panel-gap); }
+#moduleRoot .ex-shell .ex-heading .ex-tabs { margin: 0 auto 0 0; flex: 0 0 auto; }
+#moduleRoot .ex-shell .ex-heading:has(.ex-tabs) > div:first-child { margin-right: 0; }
+#moduleRoot .ex-search-form, #moduleRoot .ex-subscription-panel {
+  padding: var(--panel-gap);
+  background: var(--paper);
+  border-color: var(--line);
+}
+#moduleRoot .ex-search-form { margin-bottom: var(--panel-gap); }
+#moduleRoot .ex-search-form .workspace-note { margin-top: 8px; }
+#moduleRoot .ex-query-row > button { min-height: 44px; }
+#moduleRoot .ex-subscription-form { margin: 12px 0; gap: 12px; }
+#moduleRoot .ex-subscription-settings { grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 10px; }
+#moduleRoot .ex-subscription-form .workspace-note { margin-top: 8px; }
+@media (max-width: 679px) {
+  #moduleRoot .ex-search-form { margin-bottom: 10px; }
+  #moduleRoot .ex-discovery-main .ex-paper-list .ex-empty { padding: 14px; }
+  #moduleRoot .ex-discovery-main .ex-paper-list .ex-empty-symbol { display: none; }
+}
+#moduleRoot .ex-paper-list .ex-empty { padding: clamp(20px,4vw,60px) 16px; }
+@media (min-width: 850px) {
+  #moduleRoot .ex-query-row { flex-wrap: nowrap; }
+  #moduleRoot .ex-query-row > .ex-input { flex: 1 1 0; min-width: 0; }
+  #moduleRoot .ex-query-row > .ex-select { flex: 0 0 136px; }
+}
+
+/* Reserve space for the legend, including when an edge direction is selected. */
+#moduleRoot .explore-graph .ex-heading .ex-graph-scope { flex: 1; gap: 4px 18px; margin: 0; }
+#moduleRoot .explore-graph .ex-heading .ex-button { width: auto; }
+#moduleRoot .explore-graph .ex-graph-details { padding: var(--panel-gap); }
+#moduleRoot .explore-graph .ex-graph-mode-hint { padding-block: 8px; margin: 0; }
+#moduleRoot .explore-graph .ex-graph-legend { padding-block: 10px; }
+#moduleRoot .explore-graph .ex-graph-layout { gap: var(--panel-gap); }
+@media (min-width: 960px) {
+  #moduleRoot .explore-graph .ex-graph-layout {
+    grid-template-columns: minmax(0,1fr) clamp(280px,24vw,385px);
+    --stage-height: clamp(340px,calc(100dvh - 310px),760px);
+  }
+  #moduleRoot .explore-graph .ex-graph-host:not(:has(.ex-empty)),
+  #moduleRoot .explore-graph .ex-network-svg { height: var(--stage-height); min-height: 0; }
+  #moduleRoot .explore-graph .ex-graph-details {
+    position: sticky;
+    top: 12px;
+    max-height: calc(var(--stage-height) + 80px);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 959px) {
+  #moduleRoot .explore-graph .ex-heading .ex-graph-scope { order: 3; flex: 1 1 100%; gap: 2px 12px; }
+}
+@media (max-width: 430px) {
+  #moduleRoot .explore-graph .ex-heading .ex-graph-scope { font-size: 13px; gap: 2px 9px; }
+  #moduleRoot .explore-graph .ex-graph-count strong { font-size: 16px; }
+  #moduleRoot .explore-graph .ex-graph-host:not(:has(.ex-empty)),
+  #moduleRoot .explore-graph .ex-network-svg {
+    height: clamp(320px,calc(100dvh - 488px),460px);
+    min-height: 0;
+  }
+}

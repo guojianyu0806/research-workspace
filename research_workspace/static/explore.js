@@ -43,10 +43,10 @@
     box.setAttribute("role", "status");
     return { box, show(text, error = false) { window.ResearchNotices.show(text, error, box); } };
   }
-  function heading(kicker, title, description) {
+  function heading(title) {
     const header = node("header", "ex-heading");
     const words = node("div");
-    words.append(node("span", "ex-kicker", kicker), node("h2", "", title), node("p", "", description));
+    words.append(node("h2", "", title));
     header.append(words);
     return header;
   }
@@ -90,7 +90,7 @@
     let subscriptions = [];
     const feedback = new Map();
     const shell = node("section", "explore-discovery ex-shell");
-    const header = heading("DISCOVER & FOLLOW", "发现下一篇值得读的论文", "公开来源检索、独立保存的追踪订阅，以及基于你文献库的推荐。");
+    const header = heading("发现与追踪");
     const notice = noticeBox();
     const layout = node("div", "ex-discovery-layout");
     const main = node("div", "ex-discovery-main");
@@ -114,7 +114,10 @@
     searchButton.type = "submit";
     const searchRow = node("div", "ex-query-row");
     searchRow.append(query, field, searchButton);
-    searchForm.append(searchRow, node("p", "ex-context-note", "检索时会将输入内容发送至 arXiv；不会自动发送已导入论文的全文。"));
+    const privacy = node("details", "workspace-note");
+    privacy.append(node("summary", "", "检索词将发送至 arXiv"),
+      node("p", "ex-context-note", "检索时会将输入内容发送至 arXiv；不会自动发送已导入论文的全文。"));
+    searchForm.append(searchRow, privacy);
 
     const recommendationForm = node("form", "ex-search-form");
     recommendationForm.hidden = true;
@@ -163,12 +166,13 @@
     const resultsHeader = node("div", "ex-results-header");
     const results = node("div", "ex-paper-list");
     results.setAttribute("aria-live", "polite");
-    main.append(tabs, searchForm, recommendationForm, resultsHeader, results);
+    header.append(tabs);
+    main.append(searchForm, recommendationForm, resultsHeader, results);
 
     const side = node("aside", "ex-subscription-panel");
     const sideHeader = node("div", "ex-section-header");
     sideHeader.append(node("h3", "", "持续追踪"), button("刷新", () => loadSubscriptions(), "ex-text-button"));
-    side.append(sideHeader, node("p", "ex-muted", "保存订阅后，后台将按设置的间隔查询公开论文更新。"));
+    side.append(sideHeader);
     const subscriptionForm = node("form", "ex-subscription-form");
     const subQuery = node("input", "ex-input");
     subQuery.placeholder = "要追踪的公开关键词"; subQuery.minLength = 2; subQuery.maxLength = 300; subQuery.required = true;
@@ -180,8 +184,11 @@
     settings.append(label("间隔（小时）", interval), label("范围", subField));
     const subscribeButton = node("button", "ex-button ex-primary", "保存并启用订阅");
     subscribeButton.type = "submit";
-    subscriptionForm.append(label("追踪内容", subQuery), settings, subscribeButton,
+    const schedule = node("details", "workspace-note");
+    schedule.append(node("summary", "", "自动检查与缓存说明"),
+      node("p", "ex-fine-print", "保存订阅后，后台将按设置的间隔查询公开论文更新。"),
       node("p", "ex-fine-print", "同一查询在 24 小时内复用来源缓存；立即检查会明确标注缓存状态。"));
+    subscriptionForm.append(label("追踪内容", subQuery), settings, subscribeButton, schedule);
     const subscriptionList = node("div", "ex-subscription-list");
     side.append(subscriptionForm, subscriptionList);
     layout.append(main, side);
@@ -342,7 +349,7 @@
       if (!items.length) {
         if (activeView === "recommendations") empty(results, "还没有可推荐的来源记录", "先检索你关注的公开论文。结果保存在本工作区后，会结合本地文献标题和反馈进行排序。");
         else if (resultMeta) empty(results, "没有找到匹配的公开论文", "尝试更短的英文标题、研究术语或准确的 arXiv 编号。");
-        else empty(results, "从一个研究问题出发", "输入公开标题或关键词后开始检索。找到的元数据需要另行下载原文，才能进入全文阅读和问答。");
+        else empty(results, "检索公开论文，按需导入", "下载并导入原文后，即可阅读和提问。");
         return;
       }
       results.replaceChildren(...items.map(paperCard));
@@ -490,7 +497,7 @@
     let drag = null;
     const uid = `ex-graph-${++graphSequence}`;
     const shell = node("section", "explore-graph ex-shell");
-    const header = heading("CITATION NETWORK", "把论文放回引用关系中", "箭头从引用方指向被引论文。选择连线即可核对原文。");
+    const header = heading("引用图谱");
     const rebuild = button("更新引用图谱", () => refresh(), "ex-button ex-primary");
     header.append(rebuild);
     const notice = noticeBox();
@@ -525,7 +532,7 @@
     const detail = node("div", "ex-graph-selection");
     detail.setAttribute("aria-live", "polite");
     const method = node("details", "ex-method");
-    method.open = true;
+    header.insertBefore(scope, rebuild);
     method.append(node("summary", "", "如何理解这个图谱"));
     const methodText = node("div");
     const layoutDescription = node("p");
@@ -533,7 +540,7 @@
     const unresolved = node("details", "ex-unresolved");
     aside.append(detail, method, unresolved);
     layout.append(visual, aside);
-    shell.append(header, notice.box, scope, layout);
+    shell.append(header, notice.box, layout);
     container.replaceChildren(shell);
     let svg = null;
     let viewport = null;
@@ -774,7 +781,7 @@
             node("span", "ex-graph-paper-title", paper.title));
           list.append(item);
         }
-        detail.append(list, node("p", "ex-muted", "选择论文查看引用与被引记录。排名仅反映当前集合。"));
+        detail.append(list, node("p", "ex-muted", "排名仅反映当前集合。箭头从引用方指向被引论文，选择连线核对原文。"));
       } else {
         detail.append(node("span", "ex-kicker", "FOLLOW THE EVIDENCE"), node("h3", "", "尚无已确认引用"),
           node("p", "ex-muted", "只有能核对原文的关系才会连线。可先查看文献身份或待确认记录。"));

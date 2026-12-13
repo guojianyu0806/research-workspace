@@ -221,13 +221,22 @@
       streamSource: null, streamJobId: null, streamRevision: 0, phaseFromStream: false };
     const heading = node("header", "rs-heading");
     const headingText = node("div", "");
-    headingText.append(node("span", "rs-eyebrow", "RESEARCH TASKS"), node("h2", "", "研究任务"),
-      node("p", "rs-muted", "选择资料，执行问答、翻译与写作；结果保留来源与执行记录。"));
+    headingText.append(node("h2", "", "问答与写作"));
     const refreshButton = button("刷新资料与任务");
     heading.append(headingText, refreshButton);
     life.shell.append(heading);
-    const configuration = node("p", "rs-configuration", "正在检查模型配置……");
-    life.shell.append(configuration);
+    const configuration = node("span", "rs-configuration", "正在检查模型配置……");
+    const settings = button("去配置模型");
+    settings.hidden = true;
+    life.on(settings, "click", () => document.getElementById("modelSettingsButton").click());
+    const modelStatus = node("div", "rs-model-status");
+    const modelNote = node("details", "workspace-note");
+    const modelSummary = node("summary");
+    modelSummary.append(configuration);
+    const modelInfo = node("p");
+    modelNote.append(modelSummary, modelInfo);
+    modelStatus.append(modelNote, settings);
+    heading.insertBefore(modelStatus, refreshButton);
     const layout = node("div", "rs-task-layout");
     const sidebar = node("div", "rs-task-sidebar");
     const form = node("form", "rs-card rs-task-form");
@@ -239,13 +248,25 @@
     kindLabels.discover_qa = "下载与原文问答";
     const kind = select(Object.entries(kindLabels).filter(([value]) => !["discover_qa","future_filter"].includes(value)));
     form.append(field("任务类型", kind));
-    const documentsGroup = node("fieldset", "rs-fieldset");
-    documentsGroup.append(node("legend", "rs-label", "选择参考文献 · 最多20篇"));
+    const documentsGroup = node("fieldset", "rs-fieldset rs-document-group");
+    const legend = node("legend", "rs-label", "参考文献");
+    const count = node("span", "rs-selected-count");
+    count.setAttribute("role", "status");
+    legend.append(count);
+    const filter = input("search", "搜索文献标题或文件名");
+    filter.setAttribute("aria-label", "筛选参考文献");
+    const noMatches = node("p", "rs-muted", "没有匹配的文献，请修改搜索词。");
+    const documentTools = node("div", "rs-document-tools");
+    life.on(filter, "input", filterDocuments);
+    life.on(filter, "keydown", event => {
+      if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+    });
     const older = input("checkbox");
     const olderLabel = node("label", "rs-check-label");
     olderLabel.append(older, node("span", "", "同时显示非活动版本"));
     const documentChoices = node("div", "rs-document-choices");
-    documentsGroup.append(olderLabel, documentChoices);
+    documentTools.append(filter, olderLabel);
+    documentsGroup.append(legend, documentTools, documentChoices);
     form.append(documentsGroup);
     const single = select([]);
     const singleField = field("待翻译文献", single);
@@ -261,7 +282,9 @@
     glossaryInput.maxLength=10000;
     const glossaryField=field("统一术语（可选，最多50项）",glossaryInput);form.append(glossaryField);
     const prompt = textarea("输入希望从原文核验的问题。", 6);
-    const promptField = field("研究问题", prompt); form.append(promptField);
+    const promptField = field("研究问题", prompt);
+    promptField.classList.add("rs-task-prompt");
+    form.insertBefore(promptField, documentsGroup);
     const agentOptions = node("fieldset", "rs-fieldset rs-agent-options");
     agentOptions.append(node("legend", "rs-label", "智能研究范围"));
     const agentMode = select([["qa", "回答问题"], ["compare", "比较文献"]]);
@@ -293,6 +316,7 @@
     const historyDocument = select([["", "全部文献"]]);
     const historyStatus = select([["", "全部状态"], ...Object.entries(statusLabels)]);
     const historyFilters = node("div", "rs-history-filters");
+    historyFilters.hidden = true;
     historyFilters.append(field("按文献筛选", historyDocument), field("按状态筛选", historyStatus));
     const historyNotice = node("p", "rs-muted rs-small rs-history-notice");
     historyNotice.setAttribute("role", "status"); historyNotice.hidden = true;
@@ -425,6 +449,20 @@
     life.on(returnToResult, "click", revealTaskResult);
 
     function visibleDocuments() { return state.documents.filter((doc) => !doc.archived_at && (older.checked || doc.is_current_version !== false)); }
+    function updateSelectionCount() {
+      count.textContent = `已选 ${state.selectedDocuments.size} 篇 / 最多 20 篇`;
+    }
+    function filterDocuments() {
+      const term = filter.value.trim().toLowerCase();
+      const choices = documentChoices.querySelectorAll(".rs-document-choice");
+      let matches = 0;
+      for (const choice of choices) {
+        choice.hidden = !choice.dataset.search.includes(term);
+        if (!choice.hidden) matches++;
+      }
+      noMatches.hidden = !choices.length || matches > 0;
+      documentChoices.scrollTop = 0;
+    }
     function renderDocuments() {
       const visible = visibleDocuments();
       const valid = new Set(visible.filter((doc) => doc.available_run).map((doc) => doc.id));
@@ -434,17 +472,23 @@
       if (!visible.length) documentChoices.append(node("p", "rs-muted rs-small", "文献库尚无可选资料，请先导入并解析PDF。"));
       for (const doc of visible) {
         const choice = node("label", "rs-document-choice");
+        choice.title = doc.title || doc.filename || "未命名文献";
+        choice.dataset.search = `${choice.title} ${doc.filename || ""}`.toLowerCase();
         const check = input("checkbox"); check.value = doc.id; check.disabled = !doc.available_run;
         check.checked = state.selectedDocuments.has(doc.id);
         check.addEventListener("change", () => {
           if (check.checked && state.selectedDocuments.size >= 20) { check.checked = false; life.show("单个任务最多选择20篇文献。", true); return; }
           if (check.checked) state.selectedDocuments.add(doc.id); else state.selectedDocuments.delete(doc.id);
+          updateSelectionCount();
         });
         const info = node("span", ""); info.append(node("span", "rs-document-title", doc.title || doc.filename || "未命名文献"),
           node("small", "rs-muted", doc.available_run ? `${doc.page_count}页 · ${doc.is_current_version === false ? "非活动版本" : "活动版本"}` : "尚无可用解析文字"));
         choice.append(check, info); documentChoices.append(choice);
         if (doc.available_run) { const option = node("option", "", doc.title || doc.filename); option.value = doc.id; single.append(option); }
       }
+      documentChoices.append(noMatches);
+      filterDocuments();
+      updateSelectionCount();
       if (valid.has(singleBefore)) single.value = singleBefore;
       updatePageLimit();
     }
@@ -534,12 +578,13 @@
     }
     function renderHistory() {
       const documentId = historyDocument.value, status = historyStatus.value;
+      historyFilters.hidden = !state.jobs.length && !documentId && !status;
       const jobs = state.jobs.filter(job => (!status || job.status === status) &&
         (!documentId || (job.document_ids || []).includes(documentId)));
       if (!jobs.length) {
         historyList.replaceChildren();
         if (!state.historyLoading) historyList.append(node("p", "rs-muted rs-small",
-          documentId || status ? "没有符合筛选条件的任务。" : "暂无研究任务。"));
+          documentId || status ? "没有符合筛选条件的任务。" : "暂无研究任务。创建后可在这里查看结果与原文证据。"));
         return;
       }
       historyList.querySelector("p")?.remove();
@@ -1277,7 +1322,9 @@
         ]);
         if (!life.alive || state.suspended || generation !== state.refreshGeneration) return;
         state.configured = Boolean(capabilities.intelligence?.configured ?? capabilities.llm);
-        configuration.textContent = state.configured ? "模型配置已就绪。任务会调用实际服务；输出仍需结合原文核验。" : "尚未配置大模型服务。可以准备任务输入，配置完成后刷新；当前不会生成模拟回答。";
+        configuration.textContent = state.configured ? "模型已就绪 · 输出需核对原文" : "尚未配置大模型服务";
+        settings.hidden = state.configured;
+        modelInfo.textContent = state.configured ? "模型配置已就绪。任务会调用实际服务；输出仍需结合原文核验。" : "尚未配置大模型服务。可以准备任务输入，配置完成后刷新；当前不会生成模拟回答。";
         configuration.classList.toggle("is-ready", state.configured);
         state.documents = documents.documents || [];
         renderDocuments(); renderHistoryDocuments(); syncTaskActions();
@@ -1408,7 +1455,7 @@
       if (example.kind === "translate" && (ids.length !== 1 || !Number.isInteger(example.page) || example.page < 1 || example.page > valid[0].page_count)) {
         throw new Error("示例翻译页码与当前文献不匹配，请核对论文版本。");
       }
-      state.documents = documents; older.checked = false; state.selectedDocuments = new Set(ids);
+      state.documents = documents; older.checked = false; filter.value = ""; state.selectedDocuments = new Set(ids);
       renderDocuments(); kind.value = example.kind; single.value = ids[0];
       prompt.value = example.question || example.instruction || "";
       scope.value = "page"; page.value = String(example.page || 1); target.value = "zh";
