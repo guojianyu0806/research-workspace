@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from research_workspace.discovery import DiscoveryService
-from research_workspace.graph import GraphService, citation_scene, pagerank
+from research_workspace.graph import GraphService, _match_block_ids, citation_scene, pagerank
 from research_workspace.library import Library, LibraryError
 
 
@@ -178,6 +178,26 @@ def test_reference_continued_in_separate_pdf_block_keeps_both_anchors(library):
     edge = result['edges'][0]
     assert edge['target'] == target['id']
     assert len({entry['block_id'] for entry in edge['evidence']}) == 2
+    assert edge["match_block_ids"] == [item["block_id"] for item in edge["evidence"]]
+
+
+@pytest.mark.parametrize(("method", "reference", "identity"), [
+    ("arxiv_identifier", "arXiv:2401.12345", {"arxiv_ids": {"2401.12345v2"}}),
+    ("doi", "doi:10.1234/Scope.42", {"dois": {"10.1234/scope.42"}}),
+    ("exact_title_in_reference", "Evidence Retrieval Methods", {"titles": {"evidence retrieval methods"}}),
+])
+def test_match_anchors_preserve_bibliography_and_skip_neighboring_entries(method, reference, identity):
+    evidence = [
+        {"block_id": "previous", "text": "arXiv:2401.12345v1. doi:10.1234/scope.421. Evidence Retrieval MethodsX"},
+        {"block_id": "match", "text": reference + "."},
+        {"block_id": "next", "text": "arXiv:2401.12346v1. doi:10.1234/scope.43. Other Research Methods"},
+    ]
+    original = copy.deepcopy(evidence)
+    text = " ".join(item["text"] for item in evidence)
+    assert _match_block_ids(evidence, text, method, identity) == ["match"]
+    assert _match_block_ids(evidence, "Unrelated text", method, identity) == []
+    assert _match_block_ids(evidence[:1], text, method, identity) == []
+    assert evidence == original
 
 
 def test_ambiguous_same_title_does_not_create_edges(library):
@@ -198,6 +218,7 @@ def test_explicit_arxiv_version_disambiguates_same_title(library):
     result = GraphService(library).build([first["id"], second["id"], source["id"]])
     assert [(edge["source"], edge["target"]) for edge in result["edges"]] == [(source["id"], first["id"])]
     assert result["edges"][0]["match_method"] == "arxiv_identifier"
+    assert result["edges"][0]["match_block_ids"] == [result["edges"][0]["evidence"][0]["block_id"]]
 
 
 def test_unversioned_arxiv_reference_stays_ambiguous(library):

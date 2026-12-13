@@ -42,6 +42,38 @@ def _contains_title(text: str, title: str) -> bool:
     return f" {title} " in f" {normalized_title(text)} "
 
 
+def _arxiv_matches(cited: str, own: str) -> bool:
+    return cited == own or (not re.search(r"v\d+$", cited) and cited == re.sub(r"v\d+$", "", own))
+
+
+def _match_block_ids(evidence: list[dict], text: str, method: str, identity: dict) -> list[str]:
+    """Locate an already accepted match without modifying its retained evidence."""
+    if method == "arxiv_identifier":
+        cited = {match[1].casefold() for match in ARXIV_REFERENCE.finditer(text)}
+        matched = {value for value in cited if any(_arxiv_matches(value, own) for own in identity["arxiv_ids"])}
+        return [item["block_id"] for item in evidence
+                if any(match[1].casefold() in matched for match in ARXIV_REFERENCE.finditer(item["text"]))]
+    if method == "doi":
+        matched = _doi(text) & identity["dois"]
+        return [item["block_id"] for item in evidence if matched & _doi(item["text"])]
+
+    # Titles may cross PDF blocks. Map a complete token sequence back to all
+    # participating blocks, without using fuzzy similarity or guessing a page.
+    tokens, block_ids = [], []
+    for item in evidence:
+        words = normalized_title(item["text"]).split()
+        tokens.extend(words)
+        block_ids.extend([item["block_id"]] * len(words))
+    for title in sorted(identity["titles"], key=lambda value: (-len(value), value)):
+        if not _specific_title(title) or not _contains_title(text, title):
+            continue
+        words = title.split()
+        for start, token in enumerate(tokens):
+            if token == words[0] and tokens[start:start + len(words)] == words:
+                return list(dict.fromkeys(block_ids[start:start + len(words)]))
+    return []
+
+
 def _title_proof(blocks: list[dict], title: str) -> list[dict]:
     """A PDF title may span adjacent blocks; metadata alone is never proof."""
     if not _specific_title(title):
@@ -395,7 +427,7 @@ class GraphService:
                 for target, identity in identities.items():
                     if target == source:
                         continue
-                    arxiv_match = any(cited == own or (not re.search(r"v\d+$", cited) and cited == re.sub(r"v\d+$", "", own)) for cited in cited_arxiv for own in identity["arxiv_ids"])
+                    arxiv_match = any(_arxiv_matches(cited, own) for cited in cited_arxiv for own in identity["arxiv_ids"])
                     doi_match = bool(cited_doi & identity["dois"])
                     title_match = any(_specific_title(title) and _contains_title(text, title) for title in identity["titles"])
                     # A title must not override a contradictory known identifier.
@@ -435,7 +467,8 @@ class GraphService:
                     key = (source, target)
                     if key not in edge_map:
                         edge_map[key] = {"id": f"{source}->{target}", "source": source, "target": target, "type": "citation",
-                                         "match_method": method, "evidence": [], "reference_ids": [], "citation_ids": []}
+                                         "match_method": method, "evidence": [], "reference_ids": [], "citation_ids": [],
+                                         "match_block_ids": _match_block_ids(evidence, text, method, identities[target])}
                     edge = edge_map[key]
                     retained = {(item["run_id"], item["block_id"]) for item in edge["evidence"]}
                     edge["evidence"].extend(item for item in evidence if (item["run_id"], item["block_id"]) not in retained)

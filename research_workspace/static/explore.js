@@ -720,7 +720,23 @@
         detail.append(node("p", "ex-edge-names", `${nodes.get(selectedEdge.source)?.title || selectedEdge.source} → ${nodes.get(selectedEdge.target)?.title || selectedEdge.target}`));
         const methods = { arxiv_identifier: "参考书目中的 arXiv 标识", doi: "参考书目中的 DOI", exact_title_in_reference: "参考书目中的完整标题" };
         detail.append(node("p", "ex-muted", `匹配依据：${methods[selectedEdge.match_method] || selectedEdge.match_method}`));
-        evidenceList(detail, selectedEdge.evidence, onEvidence);
+        // The parser can retain many entries from the same bibliography. Lead
+        // with the verified match while preserving every original jump target.
+        const evidence = selectedEdge.evidence || [];
+        const ids = new Set(selectedEdge.match_block_ids || []);
+        const hits = evidence.filter(item => ids.has(item.block_id));
+        if (hits.length) {
+          evidenceList(detail, hits, onEvidence);
+          const other = evidence.filter(item => !ids.has(item.block_id));
+          if (other.length) {
+            const context = node("details", "ex-node-evidence");
+            context.append(node("summary", "", `查看其余书目上下文 · ${other.length} 个原文块`));
+            evidenceList(context, other, onEvidence);
+            detail.append(context);
+          }
+        } else {
+          evidenceList(detail, evidence, onEvidence);
+        }
       } else if (selectedNode) {
         const paper = nodes.get(selectedNode);
         if (!paper) return;
