@@ -74,7 +74,7 @@
     const shell = el("section", "research-manage rm-shell");
     const header = el("header", "rm-header");
     const headerWords = el("div");
-    headerWords.append(el("span", "rm-kicker", "LIBRARY & SOURCES"), el("h2", "", "管理文献，核对每一处出处"), el("p", "rm-description", "整理文献信息，确认版本关系，沿着引用回到原文。"));
+    headerWords.append(el("h2", "", "文献管理"));
     const refreshButton = btn("刷新文献", () => refresh());
     header.append(headerWords, refreshButton);
     const notice = el("div", "rm-notice");
@@ -107,7 +107,8 @@
     }
     const content = el("div", "rm-content");
     content.append(...Object.values(panes));
-    shell.append(header, notice, documentBar, tabs, content);
+    header.insertBefore(documentBar, refreshButton);
+    shell.append(header, notice, tabs, content);
     container.replaceChildren(shell);
     const discardPendingSelection = () => { if (pageLoading) pageReadSelection = null; };
     // Inert can hide the old range. Restore it after failure only if the user
@@ -232,6 +233,7 @@
       if (!selectedDocument) return;
       const doc = selectedDocument;
       select.value = id;
+      select.title = select.selectedOptions[0]?.textContent || "";
       documentSummary.textContent = `${doc.page_count} 页 · ${statusName(doc.current_run?.status)}${doc.archived_at ? " · 已归档，原始文件和历史证据仍保留" : ""}`;
       renderMetadata(doc);
       empty(panes.structure, "正在读取标题与引用", "使用已保存的解析结果整理可定位的文献结构。");
@@ -265,7 +267,7 @@
       form.append(field("标题", title), field("作者 · 每行一位", authors));
       const filename = el("dl", "rm-file-facts");
       filename.append(el("dt", "", "原文件"), el("dd", "", doc.filename), el("dt", "", "解析版本"), el("dd", "", doc.available_run ? `第 ${doc.available_run.version} 版可读结果` : "暂无完整可读结果"));
-      form.append(filename);
+
       const save = btn("保存资料", null, "rm-button rm-primary");
       save.type = "submit";
       form.append(save);
@@ -284,10 +286,14 @@
       archiveArea.append(archive, el("p", "rm-muted", "归档后从常用文献列表隐藏，原PDF与历史引用保留。"));
       card.append(form, archiveArea);
       const versions = el("section", "rm-card rm-version-card");
-      versions.append(panelTitle("论文版本", "先比较正文，再决定保留关系与当前使用的版本。"));
+      versions.append(panelTitle("论文版本"));
       const body = el("div", "rm-version-body");
       empty(body, "正在检查版本关系", "仅提供待确认候选，系统不会自动合并论文。");
-      versions.append(body);
+      const guide = el("details", "workspace-note");
+      guide.append(el("summary", "", "版本核对说明"),
+        el("p", "rm-muted", "先比较正文，再决定保留关系与当前使用的版本。不同主题的相似内容不会自动归为同一论文。"),
+        el("p", "rm-muted", "所有选择均保留原PDF和历史证据；正文重合不代表已经证明论文身份。"));
+      versions.append(body, guide, panelTitle("原始文件"), filename);
       layout.append(card, versions);
       panes.metadata.replaceChildren(layout);
     }
@@ -319,7 +325,7 @@
       }
       const confirmedMembers = new Set((family.documents || []).filter((member) => member.id !== doc.id).map((member) => member.id));
       const candidates = (data.candidates || []).filter((candidate) => candidate.document?.id !== doc.id && !confirmedMembers.has(candidate.document?.id));
-      if (!candidates.length) target.append(el("p", "rm-muted rm-version-empty", "没有发现待确认的高重合候选。不同主题的相似内容不会自动归为同一论文。"));
+      if (!candidates.length) target.append(el("p", "rm-muted rm-version-empty", "暂无待确认的高重合候选。系统不会自动合并论文。"));
       candidates.forEach((candidate) => {
         const other = candidate.document;
         const item = el("article", "rm-candidate");
@@ -339,7 +345,6 @@
         item.append(actions);
         target.append(item);
       });
-      target.append(el("p", "rm-muted", "所有选择均保留原PDF和历史证据；正文重合不代表已经证明论文身份。"));
     }
     async function confirmVersion(button, documentId, otherId, action) {
       await act(button, async () => {

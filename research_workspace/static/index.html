@@ -20,9 +20,10 @@
   <link rel="stylesheet" href="/static/modern-theme.css?v=20261014-modern1">
   <link rel="stylesheet" href="/static/national-graph.css?v=20261213-light2">
   <link rel="stylesheet" href="/static/national-research.css?v=20261213-layers1">
+  <link rel="stylesheet" href="/static/workspace-layout.css?v=20261213-layout1">
   <script defer src="/static/notices.js?v=20261013-shared-notices1"></script>
   <script defer src="/static/navigation-motion.js?v=20261013-navigation-motion1"></script>
-  <script defer src="/static/app.js?v=20261209-national5"></script>
+  <script defer src="/static/app.js?v=20261213-layout1"></script>
   <script defer src="/static/reader-controls.js?v=20261110-page-arrival1"></script>
   <script defer src="/static/reader-layout.js?v=20261009-sizing3"></script>
   <script defer src="/static/bilingual.js?v=20261020-lifecycle1"></script>
@@ -31,7 +32,7 @@
   <script defer src="/static/layout.js?v=20261018-initial-equations2"></script>
   <script defer src="/static/references.js?v=20261017-author-year1"></script>
   <script defer src="/static/dedup.js?v=20261018-dedup1"></script>
-  <script defer src="/static/manage.js?v=20261020-large-preview1"></script>
+  <script defer src="/static/manage.js?v=20261213-layout1"></script>
   <script defer src="/static/research.js?v=20261213-layers2"></script>
   <script defer src="/static/model-settings.js?v=20261017-current-model1"></script>
   <script defer src="/static/examples.js?v=20261209-national4"></script>
@@ -63,7 +64,14 @@
       <span class="brand-name">研序</span>
       <span class="brand-english">RESEARCH<br>WORKSPACE</span>
     </a>
-    <div class="header-caption">论文在这里，证据有出处。</div>
+    <nav class="module-navigation" aria-label="研究功能">
+      <button type="button" data-module="reader" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg>原文阅读</button>
+      <button type="button" data-module="manage" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg>文献管理</button>
+      <button type="button" data-module="research" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg>问答与写作</button>
+      <button type="button" data-module="discovery" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>发现与追踪</button>
+      <button type="button" data-module="graph" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg>引用图谱</button>
+      <button type="button" data-module="data" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg>数据与图表</button>
+    </nav>
     <div class="header-actions">
       <button class="button button-secondary" id="examplesButton" type="button" aria-haspopup="dialog">演示示例</button>
       <button class="button button-secondary" id="modelSettingsButton" type="button">模型设置</button>
@@ -77,15 +85,6 @@
   <div class="notice-stack" aria-label="操作提示">
     <div class="app-notice" id="appNotice" role="status" aria-atomic="true" hidden><span class="notice-text" id="noticeText"></span><button class="icon-button" id="dismissNotice" type="button" aria-label="关闭提示"><svg class="icon"><use href="#i-close"></use></svg></button></div>
   </div>
-
-  <nav class="module-navigation" aria-label="研究功能">
-    <button type="button" data-module="reader" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg>原文阅读</button>
-    <button type="button" data-module="manage" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg>文献管理</button>
-    <button type="button" data-module="research" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg>问答与写作</button>
-    <button type="button" data-module="discovery" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>发现与追踪</button>
-    <button type="button" data-module="graph" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg>引用图谱</button>
-    <button type="button" data-module="data" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg>数据与图表</button>
-  </nav>
 
   <nav class="mobile-navigation" aria-label="工作区视图">
     <button type="button" data-view="library" aria-pressed="true"><svg class="icon"><use href="#i-file"></use></svg>文献</button>
@@ -160,12 +159,13 @@
     <aside class="evidence-panel panel" id="evidencePanel" aria-label="证据检索">
       <div class="panel-heading"><div><span class="eyebrow">EVIDENCE</span><h2>查找原文证据</h2></div><button id="closeEvidence" class="icon-button" type="button" aria-label="收起证据栏"><svg class="icon"><use href="#i-close"></use></svg></button></div>
       <form class="evidence-form" id="searchForm">
-        <label class="field-label" for="searchQuery">你想在论文中找到什么？</label>
+        <label class="visually-hidden" for="searchQuery">你想在论文中找到什么？</label>
         <div class="query-input"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><input id="searchQuery" type="search" placeholder="输入问题、术语或原文片段" autocomplete="off" maxlength="200" required></div>
-        <div class="search-options"><label for="searchMode" class="visually-hidden">检索方式</label><select id="searchMode"><option value="hybrid">混合检索 · 语义与关键词</option><option value="semantic">语义检索 · 本地向量</option><option value="literal">字面检索 · 连续原文</option></select></div>
-        <details id="searchEnglishDetails" class="search-english"><summary>补充英文检索词（可选）</summary><label for="searchEnglish" class="visually-hidden">英文检索词</label><input id="searchEnglish" type="text" maxlength="200" placeholder="如 how are token positions represented" autocomplete="off"><p>有填写时用这些词检索，原问题会保留。不会调用付费模型翻译。</p></details>
-        <div class="search-options"><label for="searchScope" class="visually-hidden">检索范围</label><select id="searchScope"><option value="all">全部已导入文献</option><option value="current" id="currentScopeOption" selected disabled>当前文献</option></select><button class="button button-primary" id="searchButton" type="submit">查找证据<svg class="icon"><use href="#i-arrow"></use></svg></button></div>
-        <p class="search-explanation" id="searchExplanation">本地向量与关键词查找原文，不生成回答、不调用付费模型。现有向量模型主要面向英文论文。</p>
+        <button class="button button-primary" id="searchButton" type="submit">查找证据</button>
+        <div class="search-options"><label for="searchMode" class="visually-hidden">检索方式</label><select id="searchMode"><option value="hybrid" label="混合检索">混合检索 · 语义与关键词</option><option value="semantic" label="语义检索">语义检索 · 本地向量</option><option value="literal" label="字面检索">字面检索 · 连续原文</option></select>
+          <label for="searchScope" class="visually-hidden">检索范围</label><select id="searchScope"><option value="all" label="全部文献">全部已导入文献</option><option value="current" id="currentScopeOption" selected disabled>当前文献</option></select></div>
+        <details id="searchEnglishDetails" class="search-english"><summary>补充英文检索词</summary><label for="searchEnglish" class="visually-hidden">英文检索词</label><input id="searchEnglish" type="text" maxlength="200" placeholder="如 how are token positions represented" autocomplete="off"><p>有填写时用这些词检索，原问题会保留。不会调用付费模型翻译。</p></details>
+        <details class="search-help"><summary>检索说明</summary><p class="search-explanation" id="searchExplanation">本地向量与关键词查找原文，不生成回答、不调用付费模型。现有向量模型主要面向英文论文。</p></details>
       </form>
       <div class="results-heading" id="resultsHeading" hidden><span id="resultsTitle"></span><button class="text-button" id="exportSearchButton" type="button" hidden>导出核对记录</button><button class="text-button" id="clearSearchButton" type="button">清除</button></div>
       <div class="search-results" id="searchResults" aria-live="polite" aria-busy="false">

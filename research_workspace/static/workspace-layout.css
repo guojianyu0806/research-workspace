@@ -1,0 +1,157 @@
+/* Common workspace geometry. Keep navigation scrollable on split screens. */
+.app-header {
+  gap: 18px;
+  min-height: 64px;
+  padding: 8px var(--shell-gutter);
+}
+.app-header .brand { gap: 8px; }
+.app-header .brand-english { display: none; }
+.app-header .module-navigation {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 46px;
+  gap: 2px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+}
+.app-header .module-navigation button {
+  font-size: 15px;
+  padding-inline: clamp(8px, .85vw, 15px);
+  gap: 6px;
+}
+.app-header .header-actions { flex-shrink: 0; gap: 6px; }
+.app-header .header-actions .button { padding-inline: 10px; font-size: 14px; }
+@media (max-width: 1279px) {
+  .app-header { flex-wrap: wrap; gap: 4px 10px; padding-block: 7px 2px; }
+  .app-header .module-navigation { order: 3; flex: 1 0 100%; }
+}
+@media (max-width: 719px) {
+  .app-header { padding-inline: 12px; position: relative; }
+  .app-header .header-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+  .app-header .header-actions .connection-state { position: absolute; top: 15px; right: 14px; }
+  .app-header .header-actions .button { padding-inline: 2px; line-height: 1.4; min-height: 40px; }
+  .app-header .header-actions .icon { display: none; }
+}
+
+#moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) {
+  --panel-gap: clamp(12px, 1.35vw, 22px);
+  padding-block: 16px 24px;
+}
+#moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) > :is(.rm-header,.rs-heading,.ex-heading) {
+  align-items: center;
+  gap: 10px var(--panel-gap);
+  margin-bottom: 14px;
+  padding: 0;
+}
+#moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) > :is(.rm-header,.rs-heading,.ex-heading) > div:first-child {
+  flex: 0 0 auto;
+  margin-right: auto;
+}
+#moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) > :is(.rm-header,.rs-heading,.ex-heading) h2 {
+  font-size: clamp(20px, 1.55vw, 24px);
+  line-height: 1.4;
+  margin: 0;
+}
+#moduleRoot select, #searchForm select {
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#moduleRoot :is(.rm-field,.rs-field,.ex-field) { min-width: 0; }
+#moduleRoot :is(.rm-card,.rs-card,.ex-card) { box-shadow: 0 3px 12px #243a6808; }
+#moduleRoot .workspace-note { font-size: 14px; line-height: 1.7; color: var(--muted); }
+#moduleRoot .workspace-note summary, #searchForm summary {
+  cursor: pointer;
+  color: #445878;
+  font-weight: 500;
+  line-height: 1.8;
+}
+#moduleRoot .workspace-note summary:hover, #searchForm summary:hover { color: var(--primary); }
+#moduleRoot .workspace-note p { margin: 6px 0 0; }
+:is(#moduleRoot,#searchForm) summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Reader: keep the source, status and first hit together. */
+#workspace .has-documents #dropZone {
+  min-height: 36px;
+  padding: 5px 10px;
+  gap: 7px;
+  background: transparent;
+}
+#workspace .has-documents #dropZone .icon { display: block; width: 16px; height: 16px; }
+#workspace .has-documents #uploadLimit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#workspace #evidencePanel .panel-heading { background: var(--paper); }
+#workspace #searchForm {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px 8px;
+  background: var(--paper);
+  max-height: 55%;
+  overflow-y: auto;
+}
+#searchForm .query-input { min-width: 0; margin: 0; }
+#searchForm #searchButton { align-self: stretch; padding-inline: 10px; min-height: 40px; font-size: 14px; }
+#searchForm .search-options {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  margin: 0;
+}
+#searchForm select { width: 100%; padding: 4px; color: var(--ink); background-color: var(--surface); }
+#searchForm details { margin: 0; font-size: 14px; }
+#searchForm details[open] { grid-column: 1 / -1; }
+#searchForm .search-help { grid-column-end: -1; }
+#searchForm .search-help:not([open]) { justify-self: end; }
+#searchResults .search-audit { padding: 9px 11px; line-height: 1.55; background: #f4f7ff; }
+#searchResults .search-audit p + p { margin-top: 3px; }
+
+/* Document selection stays in view alongside the current parse status. */
+#moduleRoot .rm-header .rm-document-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+}
+#moduleRoot .rm-document-bar .rm-field { flex: 1; display: flex; flex-direction: row; align-items: center; }
+#moduleRoot .rm-document-bar .rm-field-title { white-space: nowrap; }
+#moduleRoot .rm-document-bar .rm-select { flex: 1; width: 0; }
+#moduleRoot .rm-document-bar .rm-muted { margin: 0; color: #365271; }
+#moduleRoot .rm-tabs { margin-bottom: var(--panel-gap); }
+#moduleRoot .rm-metadata-layout { grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); gap: var(--panel-gap); }
+#moduleRoot .rm-metadata-layout .rm-card { padding: clamp(16px,1.55vw,24px); background: var(--paper); }
+#moduleRoot .rm-metadata-layout .rm-section-heading { margin-bottom: 14px; padding-bottom: 10px; }
+#moduleRoot .rm-metadata-layout .rm-section-heading p { margin: 4px 0 0; }
+#moduleRoot .rm-metadata-layout .rm-form { gap: 12px; }
+#moduleRoot .rm-metadata-layout .rm-authors { min-height: 100px; }
+#moduleRoot .rm-metadata-layout .rm-archive-area {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+  padding-top: 16px;
+}
+#moduleRoot .rm-archive-area .rm-muted { margin: 0; }
+#moduleRoot .rm-version-card .workspace-note { margin: 8px 0 22px; }
+#moduleRoot .rm-version-card .rm-version-empty { margin: 0; }
+@media (max-width: 960px) {
+  #moduleRoot .rm-document-bar .rm-field-title { display: none; }
+}
+@media (max-width: 759px) {
+  #moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) { padding-block: 10px 18px; }
+  #moduleRoot .rm-shell .rm-header .rm-document-bar { order: 3; flex: 1 1 100%; gap: 8px; }
+  #moduleRoot .rm-document-bar .rm-muted { max-width: 42%; }
+  #moduleRoot .rm-metadata-layout { grid-template-columns: minmax(0,1fr); }
+}

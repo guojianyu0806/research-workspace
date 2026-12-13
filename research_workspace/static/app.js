@@ -124,6 +124,7 @@
 
   let libraryStamp = "";
   function renderLibrary() {
+    ui.libraryPanel.classList.toggle("has-documents", state.documents.length > 0);
     const historical = state.documents.filter(doc => doc.is_current_version === false).length;
     ui.documentCount.textContent = String(state.documents.length - historical);
     ui.documentCount.title = `${state.documents.length - historical} 份常用文献，${historical} 份历史版本`;
@@ -613,9 +614,10 @@
         const pairs = bilingualAliases.map(item => `${item.pattern} → ${item.replacement}`).join("；");
         meta.append(element("p", "search-alias-note", `本地术语对照：${pairs}`));
       }
-      (record.warnings || []).forEach(text => meta.append(element("p", "", text)));
+      const warnings = record.warnings || [];
       const explanation = element("details", "search-audit-details");
-      explanation.append(element("summary", "", "范围与核对说明"), element("p", "", "候选片段按相关性排序，请结合上下文核对；不是自动生成的回答。"));
+      explanation.append(element("summary", "", warnings.length ? `范围与核对说明 · ${warnings.length} 条提示` : "范围与核对说明"), element("p", "", "候选片段按相关性排序，请结合上下文核对；不是自动生成的回答。"));
+      warnings.forEach(text => explanation.append(element("p", "", text)));
       meta.append(explanation);
       ui.searchResults.append(meta);
     }
@@ -736,7 +738,8 @@
       updateSearchMode();
       if (state.connected) setConnection(true);
       renderReaderHeading();
-    }).catch(() => { ui.uploadLimit.textContent = "或点击选择文件"; });
+    }).catch(() => { ui.uploadLimit.textContent = "或点击选择文件"; })
+      .finally(() => { ui.dropZone.title = ui.uploadLimit.textContent; });
     await Promise.allSettled([capabilities, refreshDocuments()]);
   }
 
