@@ -277,3 +277,121 @@
     min-height: 0;
   }
 }
+
+/* Dataset tools sit above the chart. The raw table has its own scroll region. */
+#moduleRoot .rs-dataset-bar {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(260px,340px);
+  gap: 10px 20px;
+  padding: 12px var(--panel-gap);
+  margin: 0 0 var(--panel-gap);
+  align-items: center;
+  background: var(--paper);
+}
+#moduleRoot .rs-dataset-bar .rs-field { margin: 0; }
+#moduleRoot .rs-dataset-bar > .rs-field { flex-direction: row; align-items: center; gap: 12px; }
+#moduleRoot .rs-dataset-bar > .rs-field .rs-label { flex-shrink: 0; }
+#moduleRoot .rs-dataset-bar .rs-upload-form { flex-wrap: nowrap; gap: 10px; align-items: stretch; }
+#moduleRoot .rs-dataset-bar .rs-button { margin: 0; flex-shrink: 0; }
+#moduleRoot .rs-upload-form .rs-file-picker {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 0;
+  justify-content: center;
+  padding: 7px 12px;
+  min-height: 44px;
+  border: 1px solid var(--input-line);
+  border-radius: 8px;
+  background: var(--surface);
+  text-align: center;
+}
+#moduleRoot .rs-file-picker .rs-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--primary); }
+#moduleRoot .rs-file-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#moduleRoot .rs-file-picker:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+#moduleRoot .rs-file-picker:hover { background: var(--primary-soft); }
+#moduleRoot .rs-dataset-preview { grid-column: 1 / -1; min-width: 0; }
+#moduleRoot .rs-dataset-name { font-size: 16px; margin: 10px 0 0; overflow-wrap: anywhere; }
+#moduleRoot .rs-raw-data summary { color: var(--primary); width: fit-content; }
+#moduleRoot .rs-dataset-preview .rs-example-source { margin: 6px 0 0; }
+#moduleRoot .rs-studio {
+  display: grid;
+  grid-template-columns: clamp(368px,34vw,520px) minmax(0,1fr);
+  align-items: start;
+  gap: var(--panel-gap);
+  margin-bottom: var(--panel-gap);
+}
+#moduleRoot .rs-studio > .rs-card { min-width: 0; padding: var(--panel-gap); background: var(--paper); margin: 0; }
+#moduleRoot .rs-studio .rs-card-title { margin: 0 0 12px; padding-bottom: 10px; }
+#moduleRoot .rs-studio .rs-form-row, #moduleRoot .rs-studio .rs-unit-fields {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 0 12px;
+}
+#moduleRoot .rs-chart-form .rs-field { margin-bottom: 10px; gap: 4px; overflow-wrap: anywhere; }
+#moduleRoot .rs-chart-form .rs-input:not([type=checkbox]) { min-height: 40px; padding: 6px 8px; }
+#moduleRoot .rs-chart-form .rs-fieldset { margin-bottom: 10px; }
+#moduleRoot .rs-chart-form legend { margin-bottom: 4px; }
+#moduleRoot .rs-chart-form .rs-y-choices { max-height: 116px; overflow: auto; gap: 3px 10px; }
+#moduleRoot .rs-chart-form .rs-y-choices label { margin: 0; min-height: 34px; padding: 3px; }
+#moduleRoot .rs-chart-form .rs-y-choices label:has(:checked) { color: var(--primary); font-weight: 600; }
+#moduleRoot .rs-chart-form .rs-radar-presets {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0 0 8px;
+}
+#moduleRoot .rs-chart-form .rs-radar-preset-list { gap: 6px; }
+#moduleRoot .rs-chart-rules summary { line-height: 1.6; }
+@media (min-width: 880px) {
+  #moduleRoot .rs-dataset-bar {
+    grid-template-columns: minmax(0,1fr) auto minmax(230px,24vw);
+    gap: 8px 14px;
+  }
+  #moduleRoot .rs-dataset-bar .rs-upload-form { grid-column: 3; grid-row: 1; }
+  #moduleRoot .rs-dataset-preview:not(:has([open],.rs-example-source)) { grid-column: 2; grid-row: 1; }
+  #moduleRoot .rs-dataset-bar:has([open],.rs-example-source) > .rs-field { grid-column: 1 / 3; }
+  #moduleRoot .rs-dataset-bar:has(> .rs-field[hidden]) .rs-upload-form { grid-column: 1 / -1; }
+}
+#moduleRoot .rs-chart-form .rs-radar-preset-button { flex: 1 0 auto; padding-inline: 6px; }
+#moduleRoot .rs-chart-form > button[type=submit] { width: 100%; min-height: 44px; margin-top: 10px; }
+#moduleRoot .rs-chart-form .rs-unit-fields:not(:empty) { margin-top: 14px; }
+#moduleRoot .rs-studio:has(.rs-chart-output:not([hidden])) .rs-chart-overview { display: none; }
+#moduleRoot .rs-chart-overview .rs-muted { margin: 0; line-height: 1.7; font-size: 14px; }
+#moduleRoot .rs-column-coverage {
+  max-height: 350px;
+  overflow: auto;
+  background: var(--surface);
+  margin-block: 14px;
+  border-radius: 10px;
+  padding: 12px var(--panel-gap);
+}
+#moduleRoot .rs-coverage-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0,1fr) minmax(0,2fr) auto;
+  gap: 12px;
+  padding: 12px 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+#moduleRoot .rs-coverage-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#moduleRoot .rs-coverage-row meter { width: 100%; height: 18px; }
+#moduleRoot .rs-coverage-row meter::-webkit-meter-bar { background: #dce4f5; border: none; }
+#moduleRoot .rs-coverage-row meter::-webkit-meter-optimum-value { background: #4d71df; }
+#moduleRoot .rs-coverage-row meter::-moz-meter-bar { background: #4d71df; }
+#moduleRoot .rs-output-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#moduleRoot .rs-output-heading .rs-card-title { flex: 1 1 150px; overflow-wrap: anywhere; padding: 0; margin: 0; }
+#moduleRoot .rs-output-heading .rs-radar-preview { margin: 0; }
+#moduleRoot .rs-chart-output .rs-chart-scroll { margin: 12px 0; }
+#moduleRoot .rs-chart-output .rs-chart-image { margin-inline: auto; }
+#moduleRoot .rs-chart-scroll.is-fitted img { max-height: clamp(290px, calc(100dvh - 435px), 740px); object-fit: contain; }
+#moduleRoot .rs-chart-output .rs-radar-quick-controls { padding: 8px 12px; gap: 8px; }
+#moduleRoot .rs-chart-output .rs-radar-quick-actions { gap: 6px; }
+@media (max-width: 879px) {
+  #moduleRoot .rs-studio, #moduleRoot .rs-dataset-bar { grid-template-columns: minmax(0,1fr); }
+  #moduleRoot .rs-dataset-bar { gap: 8px; }
+  #moduleRoot .rs-dataset-bar > .rs-field { gap: 8px; }
+  #moduleRoot .rs-chart-form .rs-input:not([type=checkbox]) { min-height: 44px; }
+  #moduleRoot .rs-chart-form .rs-radar-preset-button { min-height: 44px; }
+  #moduleRoot .rs-chart-output .rs-radar-quick-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
+}

@@ -308,8 +308,11 @@ async function main() {
     assert.equal(datasetResult.status(), 201);
     const dataset = (await datasetResult.json()).dataset;
     report.testResources.datasetId = dataset.id;
+    const raw=page.locator('.rs-raw-data');
+    await raw.locator('summary').click();
     await page.locator('.rs-table tbody tr').nth(2).waitFor();
     assert.equal(await page.locator('.rs-table tbody tr').count(), 3);
+    await raw.locator('summary').click();
     await page.getByLabel(/^横轴字段/).selectOption('trial');
     await page.locator('.rs-y-choices input[value="score_a"]').check();
     await page.locator('.rs-y-choices input[value="score_b"]').check();

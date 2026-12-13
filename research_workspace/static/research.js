@@ -1493,14 +1493,15 @@
 
   // Switch the local preview only. Neither sizing nor recentering posts a
   // camera change, recomputes any series, or changes the downloadable SVG.
-  function radarPreview(viewport, image, nativeWidth, preview) {
+  function chartPreview(viewport, image, nativeWidth, preview, isRadar) {
     const tools = node("div", "rs-radar-preview");
     tools.setAttribute("role", "group");
-    tools.setAttribute("aria-label", "雷达图预览比例");
+    tools.setAttribute("aria-label", isRadar ? "雷达图预览比例" : "图表预览比例");
     const native = button("原大居中"), fit = button("查看全图");
     tools.append(native, fit);
     function update(fitted) {
       preview.fitted = fitted;
+      viewport.classList.toggle("is-fitted", fitted);
       native.setAttribute("aria-pressed", String(!fitted));
       fit.setAttribute("aria-pressed", String(fitted));
       image.style.width = fitted ? `min(100%, ${nativeWidth}px)` : `${nativeWidth}px`;
@@ -1518,41 +1519,71 @@
 
   function mountData(container, options = {}) {
     const life = lifecycle(container, options);
-    const previewScale = { fitted: false };
-    const centerRadar = typeof ResizeObserver === "function" ? new ResizeObserver(items => {
+    const previewScale = { fitted: true };
+    const centerPreview = typeof ResizeObserver === "function" ? new ResizeObserver(items => {
       for (const { target } of items) {
         if (target.clientWidth && !previewScale.fitted) {
           target.scrollLeft = (target.scrollWidth - target.clientWidth) / 2;
         }
       }
     }) : null;
-    life.own(() => centerRadar?.disconnect());
+    life.own(() => centerPreview?.disconnect());
     const state = { datasets: [], selected: null, generation: 0, chartUrl: null, diagramUrl: null, diagramSpecUrl: null, diagramScriptUrl: null, units: {}, chartPosting: false };
     const heading = node("header", "rs-heading");
-    const text = node("div", ""); text.append(node("span", "rs-eyebrow", "DATA & FIGURES"), node("h2", "", "数据与图表"),
-      node("p", "rs-muted", "从实际CSV生成图表、图注和复现脚本；结构图使用明确的节点与连接。"));
-    const refreshButton = button("刷新数据集"); heading.append(text, refreshButton); life.shell.append(heading);
-    const uploadForm = node("form", "rs-card rs-upload-form");
+    const text = node("div");
+    text.append(node("h2", "", "数据与图表"));
+    const refreshButton = button("刷新数据集");
+    const importInfo = node("details", "workspace-note");
+    importInfo.append(node("summary", "", "CSV 导入要求"),
+      node("p", "rs-muted", "CSV文件 · 不超过5 MiB。支持UTF-8或GB18030，首行为字段名；最多10000行、60列。"));
+    heading.append(text, importInfo, refreshButton);
+    const toolbar = node("div", "rs-card rs-dataset-bar");
+    const uploadForm = node("form", "rs-upload-form");
     const file = input("file"); file.accept = ".csv,text/csv"; file.required = true; file.setAttribute("aria-label", "选择CSV文件");
+    const picker = field("选择 CSV 文件", file);
+    picker.classList.add("rs-file-picker");
+    function updateFilename() {
+      picker.firstChild.textContent = file.files?.[0]?.name || "选择 CSV 文件";
+      picker.title = picker.firstChild.textContent;
+    }
+    life.on(file, "change", updateFilename);
     const upload = button("导入CSV", true); upload.type = "submit";
-    uploadForm.append(field("CSV文件 · 不超过5 MiB", file), upload, node("p", "rs-muted rs-small", "支持UTF-8或GB18030，首行为字段名；最多10000行、60列。"));
-    life.shell.append(uploadForm);
-    const dataSelect = select([]); life.shell.append(field("已导入数据集", dataSelect));
-    const previewCard = node("section", "rs-card");
-    const previewTitle = node("h3", "rs-card-title", "数据预览"); const datasetInfo = node("p", "rs-muted rs-small");
+    uploadForm.append(picker, upload);
+    const dataSelect = select([]);
+    const dataField = field("已导入数据集", dataSelect);
+    toolbar.append(dataField, uploadForm);
+    const previewCard = node("section", "rs-dataset-preview");
+    const previewTitle = node("h3", "rs-dataset-name", "数据预览");
+    const datasetInfo = node("p", "rs-muted rs-small");
     const columnsInfo = node("div", "rs-column-info"); const preview = node("div", "rs-table-scroll");
-    previewCard.append(previewTitle, datasetInfo, columnsInfo, preview); life.shell.append(previewCard);
+    const rawData = node("details", "workspace-note rs-raw-data");
+    const rawSummary = node("summary", "", "字段与原始数据");
+    rawData.append(rawSummary, previewTitle, datasetInfo, columnsInfo, preview);
+    previewCard.append(rawData);
+    toolbar.append(previewCard);
+    dataField.hidden = true; previewCard.hidden = true;
+    life.shell.append(heading, toolbar);
     const chartForm = node("form", "rs-card rs-chart-form"); chartForm.append(node("h3", "rs-card-title", "生成图表"));
     chartForm.hidden = true;
     const chartEmpty = node("p", "rs-chart-empty rs-muted", "导入 CSV 后，这里会显示图表类型、字段和绘图设置。");
-    life.shell.append(chartEmpty);
+    const studio = node("div", "rs-studio");
+    studio.hidden = true;
+    const overview = node("section", "rs-card rs-chart-overview");
+    const coverage = node("div", "rs-column-coverage");
+    const coverageTitle = node("p", "rs-muted");
+    overview.append(node("h3", "rs-card-title", "图表预览"), coverageTitle, coverage,
+      node("p", "rs-muted", "选择数值字段后，点击“生成图表与图注”查看绘图结果。"));
+    life.shell.append(chartEmpty, studio);
     const chartKind = select([["line", "折线图"], ["bar", "柱状图"], ["radar3d", "三维分层雷达图"]]), x = select([]), yChoices = node("div", "rs-y-choices");
-    const title = input("text", "可选，留空时根据字段生成标题"); title.maxLength = 150;
-    const missing = select([["reject", "遇到缺失或无效值时停止"], ["drop", "明确忽略含无效值的整行"]]);
+    const title = input("text", "留空自动生成"); title.maxLength = 150;
+    const missing = select([["reject", "停止绘图"], ["drop", "忽略整行"]]);
     const normalize = input("checkbox"), normalLabel = node("label", "rs-check-label"), normalText = node("span", "", "各数值列按Min–Max归一化"); normalLabel.append(normalize, normalText);
     const row = node("div", "rs-form-row"); row.append(field("图表类型", chartKind), field("横轴字段", x)); chartForm.append(row);
     const yGroup = node("fieldset", "rs-fieldset"); yGroup.append(node("legend", "rs-label", "数值字段 · 选择1至6列"), yChoices); chartForm.append(yGroup);
-    const unitsArea = node("div", "rs-unit-fields"); chartForm.append(unitsArea, field("图表标题", title), field("缺失值处理", missing), normalLabel);
+    const unitsArea = node("div", "rs-unit-fields");
+    const optionsRow = node("div", "rs-form-row");
+    optionsRow.append(field("图表标题", title), field("缺失或无效值", missing));
+    chartForm.append(optionsRow, normalLabel);
     const create = button("生成图表与图注", true); create.type = "submit"; create.disabled = true;
     const chartHint = node("p", "rs-muted rs-small", "折线和柱状图需1至500条有效记录，按CSV原行顺序展示。");
     const camera = node("div", "rs-form-row"); camera.hidden = true;
@@ -1560,7 +1591,7 @@
     elevation.min = "15"; elevation.max = "75"; elevation.value = "30";
     camera.append(field("雷达图方位角（度）", yaw), field("雷达图仰角（度）", elevation));
     const radarPresets = node("div", "rs-radar-presets"); radarPresets.hidden = true;
-    radarPresets.append(node("span", "rs-radar-presets-label", "快捷立体视角（点击即切换角度；生成后会保存独立可复现图表）"));
+    radarPresets.append(node("span", "rs-radar-presets-label", "快捷视角 · 生成后切换会保存独立可复现图表"));
     const presetList = node("div", "rs-radar-preset-list"); presetList.setAttribute("role", "group"); presetList.setAttribute("aria-label", "三维雷达图预设视角");
     const presetDefs = [
       ["默认立体", 35, 30],
@@ -1621,7 +1652,9 @@
       }
     }
     for (const [label, presetYaw, presetElevation] of presetDefs) {
-      const control = node("button", "rs-radar-preset-button", `${label} (${presetYaw}°/${presetElevation}°)`);
+      const control = node("button", "rs-radar-preset-button", label.slice(0, 2));
+      control.title = `${label} (${presetYaw}°/${presetElevation}°)`;
+      control.setAttribute("aria-label", control.title);
       control.type = "button";
       control.setAttribute("aria-pressed", String(presetYaw === 35 && presetElevation === 30));
       control.addEventListener("click", () => applyRadarView(
@@ -1635,14 +1668,22 @@
     radarPresets.append(presetList);
     life.on(yaw, "input", syncRadarPresets);
     life.on(elevation, "input", syncRadarPresets);
-    chartForm.append(camera, radarPresets, create, chartHint); life.shell.append(chartForm);
+    const rules = node("details", "workspace-note rs-chart-rules");
+    const rulesSummary = node("summary", "", "绘图规则 · 1 至 500 条有效记录");
+    rules.append(rulesSummary, chartHint, node("p", "rs-muted rs-small",
+      "默认遇到缺失或无效值时停止。选择忽略整行后，图表下方会列出被忽略的 CSV 记录号。"));
+    chartForm.append(camera, radarPresets, rules, create, unitsArea);
     life.on(chartKind, "change", () => {
       const radar = chartKind.value === "radar3d"; camera.hidden = !radar; radarPresets.hidden = !radar;
       syncRadarPresets();
+      rulesSummary.textContent = radar ? "雷达图规则 · 3 至 12 行，值域 0 至 1 或归一化" : "绘图规则 · 1 至 500 条有效记录";
+      yGroup.firstChild.textContent = radar ? "数值字段 · 选择2至6列" : "数值字段 · 选择1至6列";
       normalText.textContent = radar ? "每个指标行在所选系列间按Min–Max归一化（常数指标取0.5）" : "各数值列按Min–Max归一化";
       chartHint.textContent = radar ? "三维雷达图：3至12行分别为指标轴，2至6个数值列分别为高度层；横轴字段提供指标名称。未经归一化的数值必须在0至1之间。高度表示系列类别，半径大小不自动代表性能优劣。修改角度后重新生成可保存独立图表。" : "折线和柱状图需1至500条有效记录，按CSV原行顺序展示。";
     });
-    const chartOutput = node("section", "rs-card rs-chart-output"); chartOutput.hidden = true; life.shell.append(chartOutput);
+    const chartOutput = node("section", "rs-card rs-chart-output");
+    chartOutput.hidden = true;
+    studio.append(chartForm, overview, chartOutput);
     const diagramForm = node("form", "rs-card rs-diagram-form"); diagramForm.append(node("h3", "rs-card-title", "结构图"),
       node("p", "rs-muted rs-small", "输入节点与连接，服务端会实际渲染SVG。此图表示输入的结构，不自动证明模型或实验已经实现。"));
     const nodes = textarea('[{"id":"input","label":"输入"}]', 5), edges = textarea('[{"source":"input","target":"model"}]', 5);
@@ -1661,19 +1702,35 @@
     }
     function renderDataset(data) {
       chartForm.hidden = false; chartEmpty.hidden = true;
+      studio.hidden = false; dataField.hidden = false; previewCard.hidden = false;
       if (state.selected?.id !== data.id) {
-        centerRadar?.disconnect();
-        previewScale.fitted = false;
+        centerPreview?.disconnect();
+        previewScale.fitted = true;
+        rawData.open = false;
         chartOutput.hidden = true;
         previewCard.querySelector(".rs-example-source")?.remove();
         if (state.chartUrl) { life.revoke(state.chartUrl); state.chartUrl = null; }
       }
       state.selected = data; state.units = {}; create.disabled = false;
       previewTitle.textContent = data.filename || "数据预览";
+      previewTitle.title = previewTitle.textContent;
+      dataSelect.title = dataSelect.selectedOptions[0]?.textContent || "";
+      coverageTitle.textContent = `各字段包含数值的行数 · 共 ${data.row_count} 行`;
+      coverage.replaceChildren();
       const previewRows = Array.isArray(data.rows) ? data.rows : [];
       datasetInfo.textContent = `${data.row_count}条记录 · ${data.headers.length}列 · ${data.encoding} · 预览前${previewRows.length}条`;
       columnsInfo.replaceChildren(); x.replaceChildren(); yChoices.replaceChildren(); unitsArea.replaceChildren();
       for (const column of data.columns) {
+        // Use the full CSV's numeric counts, never an extrapolation from its preview rows.
+        const stat = node("div", "rs-coverage-row");
+        const name = node("span", "", column.name);
+        name.title = column.name;
+        const meter = node("meter");
+        meter.max = data.row_count;
+        meter.value = column.numeric_count;
+        meter.setAttribute("aria-label", `${column.name} 数值行数`);
+        stat.append(name, meter, node("span", "", `${column.numeric_count} / ${data.row_count}`));
+        coverage.append(stat);
         const information = node("span", "rs-column-chip", `${column.name} · ${column.type === "number" ? "数值" : "文本或混合"} · 缺失${column.missing}`); columnsInfo.append(information);
         const option = node("option", "", column.name); option.value = column.name; x.append(option);
         const label = node("label", "rs-check-label"), check = input("checkbox"); check.value = column.name; check.disabled = column.numeric_count === 0;
@@ -1687,6 +1744,7 @@
       thead.append(headRow); table.append(thead); const body = node("tbody", "");
       for (const row of previewRows) { const tr = node("tr", ""); for (const value of row) tr.append(node("td", value === "" ? "rs-cell-missing" : "", value === "" ? "—" : value)); body.append(tr); }
       table.append(body); preview.replaceChildren(table);
+      rawSummary.textContent = `字段与原始数据 · ${data.row_count} 行 × ${data.headers.length} 列`;
     }
     async function chooseDataset(id) {
       const generation = ++state.generation;
@@ -1706,9 +1764,11 @@
           state.selected = null; create.disabled = true; previewTitle.textContent = "数据预览";
           previewCard.querySelector(".rs-example-source")?.remove();
           chartForm.hidden = true; chartEmpty.hidden = false;
+          studio.hidden = true; dataField.hidden = true; previewCard.hidden = true;
+          dataSelect.title = ""; coverage.replaceChildren();
           preview.replaceChildren(node("p", "rs-empty", "导入CSV后，可在这里检查字段、缺失值和原始记录。"));
           datasetInfo.textContent = ""; columnsInfo.replaceChildren(); x.replaceChildren(); yChoices.replaceChildren(); unitsArea.replaceChildren();
-          centerRadar?.disconnect();
+          centerPreview?.disconnect();
           chartOutput.hidden = true; chartOutput.replaceChildren();
           if (state.chartUrl) { life.revoke(state.chartUrl); state.chartUrl = null; }
         }
@@ -1720,7 +1780,7 @@
       event.preventDefault(); const selected = file.files?.[0]; if (!selected) return;
       if (selected.size > 5 * 1024 * 1024) { life.show("CSV文件不能超过5 MiB。", true); return; }
       upload.disabled = true;
-      try { const body = new FormData(); body.append("file", selected); const response = await life.api("/api/datasets", { method: "POST", body }); if (life.alive) { life.show("CSV已导入，请核对字段与缺失值后绘图。"); file.value = ""; await refresh(response.dataset.id); } }
+      try { const body = new FormData(); body.append("file", selected); const response = await life.api("/api/datasets", { method: "POST", body }); if (life.alive) { life.show("CSV已导入，请核对字段与缺失值后绘图。"); file.value = ""; updateFilename(); await refresh(response.dataset.id); } }
       catch (error) { life.show(error.message, true); }
       finally { if (life.alive) upload.disabled = false; }
     });
@@ -1771,18 +1831,12 @@
         const downloads = node("div", "rs-actions");
         for (const [format, label] of [["svg", "下载SVG"], ["py", "下载Python复现脚本"], ["json", "下载数据与转换记录"]]) downloads.append(link(label, `/api/charts/${encodeURIComponent(chart.id)}/${format}`, `chart-${chart.id}.${format}`));
         const dropped = chart.transformations?.dropped_csv_rows || [];
-        const outputNodes = [
-          node("h3", "rs-card-title", chart.spec.title),
-          node("p", "rs-muted rs-small", isRadar
-            ? "层号与图例中的系列对应，高度只表示类别。全图适合查看整体形状，原大视图可滚动核对标签和数据。"
-            : "图表按可读字号显示，可在图内横向或纵向滚动。完整标签、原值和绘图值可在下方数据表核对。"),
-        ];
-        centerRadar?.disconnect();
-        if (isRadar) {
-          outputNodes.push(radarPreview(viewport, image, nativeWidth, previewScale));
-          centerRadar?.observe(viewport);
-        }
-        outputNodes.push(viewport);
+        const outputHeading = node("div", "rs-output-heading");
+        outputHeading.append(node("h3", "rs-card-title", chart.spec.title),
+          chartPreview(viewport, image, nativeWidth, previewScale, isRadar));
+        const outputNodes = [outputHeading, viewport];
+        centerPreview?.disconnect();
+        centerPreview?.observe(viewport);
         if (isRadar) {
           const camYaw = Number(chart.spec.radar?.camera?.yaw_degrees ?? payload.yaw);
           const camElevation = Number(chart.spec.radar?.camera?.elevation_degrees ?? payload.elevation);
@@ -1810,13 +1864,20 @@
           outputNodes.push(quickBar);
         }
         outputNodes.push(
+          node("p", "rs-muted rs-small", isRadar
+            ? "层号与图例中的系列对应，高度只表示类别。全图适合查看整体形状，原大视图可滚动核对标签和数据。"
+            : "选择原大居中可在图内横向或纵向滚动。完整标签、原值和绘图值可在下方数据表核对。"),
           values,
           node("p", "rs-caption", chart.caption),
           node("p", "rs-muted rs-small", `忽略无效记录：${dropped.length}${dropped.length ? `（含表头的CSV记录号 ${dropped.join("、")}）` : ""}；归一化：${chart.transformations?.minmax_normalized ? "已执行" : "未执行"}。引号内换行仍属于同一条记录。`),
           downloads,
         );
         chartOutput.replaceChildren(...outputNodes);
-        chartOutput.hidden = false; life.show("图表已按实际数据生成，转换记录与脚本可下载。");
+        chartOutput.hidden = false;
+        if (window.matchMedia("(max-width: 879px)").matches && !override) {
+          chartOutput.scrollIntoView({block: "start", behavior: "auto"});
+        }
+        life.show("图表已按实际数据生成，转换记录与脚本可下载。");
         return true;
       } catch (error) { life.show(error.message, true); if (propagate) throw error; return false; }
       finally { state.chartPosting = false; if (life.alive) { create.disabled = !state.selected; syncRadarPresets(); } }

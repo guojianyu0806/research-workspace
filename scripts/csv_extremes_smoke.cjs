@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {spawn,spawnSync}=require('node:child_process');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/g2806/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-const root=path.resolve(__dirname,'..'),python=path.join(root,'.venv','Scripts','python.exe');
+const root=path.resolve(__dirname,'..'),python=process.env.RESEARCH_PYTHON||path.join(root,'.venv','Scripts','python.exe');
 async function main(){
  const child=spawn(python,['-u',path.join(__dirname,'csv_extremes_fixture.py')],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
  let ready,browser,context,stderr='';child.stderr.on('data',data=>stderr+=data);
@@ -59,7 +59,14 @@ async function main(){
   for(const id of ['long-chinese','rows-500','huge-normalized','markup-as-data']){
    const c=ready.cases.find(c=>c.id===id),data=datasets.get(id);
    await page.getByRole('combobox',{name:'已导入数据集',exact:true}).selectOption(data.id);
+   const raw=page.locator('.rs-raw-data');
+   await raw.getByText('字段与原始数据',{exact:false}).waitFor();
+   await page.waitForFunction(filename=>document.querySelector('.rs-dataset-name')?.textContent===filename,c.path);
+   check('Raw dataset starts collapsed: '+c.id,!(await raw.evaluate(el=>el.open)));
+   await raw.locator('summary').click();
    await page.getByRole('heading',{name:c.path,exact:true}).waitFor();
+   await raw.locator('table tbody tr').first().waitFor();
+   await raw.locator('summary').click();
    await page.getByRole('combobox',{name:'图表类型',exact:true}).selectOption(c.options.kind);
    await page.getByRole('combobox',{name:'横轴字段',exact:true}).selectOption(c.options.x);
    const choices=page.locator('.rs-y-choices input');
@@ -73,6 +80,9 @@ async function main(){
    for(let i=0;i<await units.count();i++)await units.nth(i).fill(c.options.units[c.options.y[i]]||'');
    await page.getByRole('button',{name:'生成图表与图注',exact:true}).click();
    const output=page.locator('.rs-chart-output:not([hidden])');await output.waitFor();
+   await page.waitForFunction(()=>document.querySelector('.rs-chart-output img')?.naturalWidth>0);
+   check(id+' full preview fits the panel',await output.locator('.rs-chart-scroll').evaluate(el=>el.scrollWidth===el.clientWidth&&el.scrollHeight===el.clientHeight));
+   await output.getByRole('button',{name:'原大居中',exact:true}).click();
    const values=output.locator('.rs-plot-values');await values.locator('summary').click();
    await values.locator('tbody tr').first().waitFor();
    check(id+' complete data table retains all accepted records',await values.locator('tbody tr').count()===(id==='rows-500'?500:3-(id==='markup-as-data'?1:0)));

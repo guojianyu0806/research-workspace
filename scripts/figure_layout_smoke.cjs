@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {spawn,spawnSync}=require('node:child_process');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/g2806/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-const root=path.resolve(__dirname,'..'),python=path.join(root,'.venv','Scripts','python.exe');
+const root=path.resolve(__dirname,'..'),python=process.env.RESEARCH_PYTHON||path.join(root,'.venv','Scripts','python.exe');
 async function main(){
  const child=spawn(python,['-u',path.join(__dirname,'figure_layout_fixture.py')],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
  let ready,browser,context,stderr='';child.stderr.on('data',data=>stderr+=data);
@@ -56,7 +56,14 @@ async function main(){
   await page.locator('.module-navigation').getByRole('button',{name:'数据与图表',exact:true}).click();
   const c=ready.cases.find(c=>c.id==='camera--90-75'),p=c.payload,selected=records.get(c.id);
   await page.getByRole('combobox',{name:'已导入数据集',exact:true}).selectOption(selected.fixture_dataset_id);
+  const raw=page.locator('.rs-raw-data');
+  await raw.getByText('字段与原始数据',{exact:false}).waitFor();
+  await page.waitForFunction(filename=>document.querySelector('.rs-dataset-name')?.textContent===filename,c.id+'.csv');
+  check('Raw dataset starts collapsed: '+c.id,!(await raw.evaluate(el=>el.open)));
+  await raw.locator('summary').click();
   await page.getByRole('heading',{name:c.id+'.csv',exact:true}).waitFor();
+  await raw.locator('table tbody tr').first().waitFor();
+  await raw.locator('summary').click();
   await page.getByRole('combobox',{name:'图表类型',exact:true}).selectOption('radar3d');
   const choices=page.locator('.rs-y-choices input');for(let i=0;i<await choices.count();i++){const input=choices.nth(i);if(await input.isDisabled())continue;const value=await input.inputValue();await input.setChecked(p.series.some(s=>s.name===value));}
   await page.getByRole('textbox',{name:'图表标题',exact:true}).fill(p.title);
@@ -76,7 +83,11 @@ async function main(){
     await page.screenshot({path:path.join(ready.output,prefix+'-'+width+'.png'),fullPage:false});
    }
   }
-  await widths(chartOutput.locator('.rs-chart-scroll'),'radar',1200);
+  const region=chartOutput.locator('.rs-chart-scroll');
+  await page.waitForFunction(()=>document.querySelector('.rs-chart-output img')?.naturalWidth>0);
+  check('Default full radar stays inside the preview',await region.evaluate(el=>el.scrollWidth===el.clientWidth&&el.scrollHeight===el.clientHeight));
+  await chartOutput.getByRole('button',{name:'原大居中',exact:true}).click();
+  await widths(region,'radar',1200);
   const radarRegion = chartOutput.locator('.rs-chart-scroll');
   const fit = chartOutput.getByRole('button', {name:'查看全图', exact:true});
   const native = chartOutput.getByRole('button', {name:'原大居中', exact:true});
