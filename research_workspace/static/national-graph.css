@@ -384,7 +384,9 @@
    5. 3D 透视图谱（.ex-graph-3d）交互、焦点与标签可读性
    ========================================================================== */
 
+/* 固定 CSS 高度，避免更新 viewBox 时反向改变 SVG 高宽比。 */
 .explore-graph .ex-graph-3d {
+  height: clamp(420px, 62dvh, 720px);
   touch-action: none;
 }
 
@@ -427,26 +429,26 @@
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-label {
+  font: 600 13px "Segoe UI", "Microsoft YaHei", sans-serif;
   fill: #203d53;
-  stroke: #f5f9fc;
-  stroke-width: 3px;
-  paint-order: stroke;
-  font-size: 13px;
-  font-weight: 600;
 }
 
-.explore-graph .ex-graph-3d .ex-spatial-label.is-hovered {
-  fill: #152b44;
-  stroke: #ffffff;
-  stroke-width: 3.4px;
-  font-weight: 700;
+.explore-graph .ex-spatial-label rect {
+  fill: #ffffffef;
+  stroke: #becfe0;
+}
+
+.explore-graph .ex-spatial-label.is-hovered rect {
+  stroke: var(--ng-accent);
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-label.is-active {
   fill: var(--ng-evidence-strong);
-  stroke: #fffaf2;
-  stroke-width: 3.4px;
-  font-weight: 700;
+}
+
+.explore-graph .ex-spatial-label.is-active rect {
+  fill: #fff8eb;
+  stroke: #d59950;
 }
 
 /* 共享 CSS 变量驱动 3D 边与箭头同色，避免 hover/focus 期间曲线与箭头颜色脱节 */

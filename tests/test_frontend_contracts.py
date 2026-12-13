@@ -726,6 +726,12 @@ function assertRimAndArrowDirection(label, parsed, targetGeom) {
 const rafQueue = new Map();
 let rafSeq = 0;
 let cancelledRafs = 0;
+let resizeGraph, disconnected = false;
+class ResizeObserver {
+  constructor(cb) { resizeGraph = cb; }
+  observe(el) { assert.strictEqual(el.tagName, "svg"); }
+  disconnect() { disconnected = true; }
+}
 const document = {
   activeElement: null,
   createElementNS(_ns, tag) { return new MockElement(tag); },
@@ -745,7 +751,7 @@ function flushRaf() {
 }
 
 const source = fs.readFileSync(process.argv[1], "utf8");
-vm.runInNewContext(source, { window, document, AbortController, requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame });
+vm.runInNewContext(source, { window, document, ResizeObserver, AbortController, requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame });
 
 const api = window.ResearchGraph3D;
 assert.strictEqual(typeof api.mount, "function");
@@ -886,6 +892,64 @@ assert.strictEqual(zooms.at(-1), 4);
 instance.reset();
 assert.strictEqual(zooms.at(-1), 1);
 
+// Portrait and landscape use CSS pixels. Sweep both pitch limits and verify
+// the same deterministic home projection after rotation, resize and reset.
+svg.clientWidth = 356;
+svg.clientHeight = 390;
+resizeGraph();
+flushRaf();
+assert.strictEqual(svg.getAttribute("viewBox"), "0 0 356 390");
+const centers = () => nodeLayer.children.map(parseNodeGeometry);
+const home = centers();
+function assertLabelsInFrame() {
+  for (const label of labelLayer.children.filter(el => el.getAttribute("visibility") === "visible")) {
+    const [,x,y] = label.getAttribute("transform").match(/translate\(([^ ]+) ([^)]+)\)/).map(Number);
+    const half = Number(label.children[0].getAttribute("width")) / 2;
+    assert.ok(half > 0 && x - half >= 0 && x + half <= 356 && y >= 13 && y <= 377);
+  }
+}
+assertLabelsInFrame();
+for (const key of ["ArrowDown", "ArrowUp"]) {
+  for (let step = 0; step < 25; step++) {
+    svg.dispatch("keydown", { key });
+    svg.dispatch("keydown", { key: "ArrowRight" });
+    flushRaf();
+    assertLabelsInFrame();
+    for (const {x, y, r} of centers()) {
+      assert.ok(r >= 12 && x >= r && y >= r && x + r <= 356 && y + r <= 390);
+    }
+  }
+}
+assert.notDeepStrictEqual(centers(), home);
+instance.reset();
+flushRaf();
+assert.deepStrictEqual(centers(), home);
+
+// A grid seen along the Z axis would hide four of eight papers. Opening fit
+// must resolve the silhouette with a real camera rotation, preserving the input.
+const corners = Array.from({length: 8}, (_, i) => ({
+  id: String(i), title: "论文标题".repeat(80), rank: i + 1, pagerank: .1,
+}));
+const positions = Object.fromEntries(corners.map(({id}, i) => [id, [1,2,4].map(bit => i & bit ? 1 : -1)]));
+const original = JSON.stringify(positions);
+const cube = new MockElement("div");
+const resizeOriginal = resizeGraph;
+const cubeView = api.mount(cube, {graph:{nodes:corners, edges:[], scene:{positions}}, onZoom(){}});
+const cubeSvg = cube.children[0];
+cubeSvg.clientWidth = 356;
+cubeSvg.clientHeight = 390;
+resizeGraph();
+flushRaf();
+const projected = cubeSvg.children[3].children.map(parseNodeGeometry);
+for (const a of projected) for (const b of projected) {
+  if (a !== b) assert.ok(dist(a,b) > a.r + b.r, "Opening view obscures a corner");
+}
+assert.ok(cubeSvg.children[4].children[0].children[1].textContent.endsWith("…"));
+assert.strictEqual(JSON.stringify(positions), original);
+cubeView.destroy();
+resizeGraph = resizeOriginal;
+disconnected = false;
+
 // 6. Destroy cancels a verified pending RAF, aborts EVERY listener in the SVG subtree, and ignores post-destroy events
 const listenersBeforeDestroy = countSubtreeListeners(svg);
 assert.ok(listenersBeforeDestroy > 0, "Expected registered event listeners before destroy()");
@@ -897,6 +961,8 @@ const cancelledBefore = cancelledRafs;
 
 instance.destroy();
 
+assert.ok(disconnected);
+resizeGraph();
 assert.strictEqual(host.children.length, 0, "SVG should be removed from host on destroy()");
 assert.strictEqual(rafQueue.size, 0, "Pending RAF queue must be empty after destroy()");
 assert.ok(cancelledRafs > cancelledBefore, "destroy() must cancel the queued RAF");

@@ -2,8 +2,7 @@
   "use strict";
 
   const namespace = "http://www.w3.org/2000/svg";
-  const width = 800, height = 540;
-  const startYaw = .50, startPitch = -.28;
+  const startYaw = .50, startPitch = .32;
   const minimumZoom = .4, maximumZoom = 4;
   let sceneSequence = 0;
 
@@ -32,6 +31,142 @@
   function safePageRank(value) {
     const number = Number(value);
     return Number.isFinite(number) ? Math.max(0, number) : 0;
+  }
+
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+  // Camera space is right-handed. Positive depth points toward the eye.
+  // Even the corners of the unit cube stay well behind the near plane.
+  function camera(yaw, pitch) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    return ([x, y, z]) => {
+      const horizontal = x * cy - z * sy;
+      const rotatedDepth = x * sy + z * cy;
+      const depth = y * sp + rotatedDepth * cp;
+      const scale = 4.5 / (4.5 - depth);
+      return { x: horizontal * scale, y: (rotatedDepth * sp - y * cp) * scale, depth, scale };
+    };
+  }
+
+  // Fit the projected envelope, including the actual ball radii and toolbar.
+  // A single uniform scale preserves the geometry, even on portrait screens.
+  function frame(entries, view, yaw, pitch, zoom) {
+    const project = camera(yaw, pitch);
+    const points = entries.map(entry => project(entry.point));
+    const { width, height, inset } = view;
+    const density = clamp(Math.min(width, height - inset) / 560, .62, 1.15);
+    const radius = (entry, point, factor) =>
+      clamp(entry.radius * density * point.scale * factor, 12, 51);
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, rim = 0;
+    points.forEach((p, i) => {
+      left = Math.min(left, p.x); right = Math.max(right, p.x);
+      top = Math.min(top, p.y); bottom = Math.max(bottom, p.y);
+      rim = Math.max(rim, radius(entries[i], p, 1));
+    });
+    const padding = rim + (width < 480 ? 12 : 30);
+    const size = Math.min(
+      Math.max(1, width - 2 * padding) / Math.max(1.4, right - left),
+      Math.max(1, height - inset - 2 * padding) / Math.max(1.4, bottom - top),
+    ) * zoom;
+    const centerX = (left + right) / 2, centerY = (top + bottom) / 2;
+    function screen(p) {
+      p.x = width / 2 + (p.x - centerX) * size;
+      p.y = (height + inset) / 2 + (p.y - centerY) * size;
+      return p;
+    }
+    points.forEach((p, i) => {
+      screen(p);
+      p.radius = radius(entries[i], p, Math.sqrt(zoom));
+    });
+    return { points, project: point => screen(project(point)) };
+  }
+
+  // Only search on initial fit or reset, never during a gesture. Bound the
+  // pairwise work on large collections and keep the supplied coordinates intact.
+  function openingAngle(entries, view) {
+    let best = { yaw: startYaw, pitch: startPitch }, cost = Infinity;
+    if (entries.length < 5 || entries.length > 120) return best;
+    for (const pitch of [.32, .52, .18, .72, -.28, -.58]) {
+      for (let turn = 0; turn < 24; turn++) {
+        const yaw = (turn + .5) * Math.PI / 12;
+        const { points } = frame(entries, view, yaw, pitch, 1);
+        let score = pitch < 0 ? 1 : 0;
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i];
+          for (let j = 0; j < i; j++) {
+            const b = points[j];
+            const separation = Math.hypot(a.x - b.x, a.y - b.y) / (a.radius + b.radius);
+            score += 100 * Math.max(0, 1.12 - separation) ** 2 + 1 / (.25 + separation ** 2);
+          }
+        }
+        if (score < cost) {
+          cost = score;
+          best = { yaw, pitch };
+        }
+      }
+    }
+    return best;
+  }
+
+  // Measure in the same typeface as the SVG, only when the viewport changes.
+  // Keep full titles available to keyboard users and the evidence pane.
+  function fitTitles(entries, width) {
+    const context = document.createElement?.("canvas").getContext("2d");
+    if (context) context.font = '600 13px "Segoe UI", "Microsoft YaHei", sans-serif';
+    const limit = Math.min(width < 480 ? 156 : 232, width - 36);
+    const measure = text => context ? context.measureText(text).width : Array.from(text).length * 13;
+    for (const entry of entries) {
+      const characters = Array.from(entry.paper.title);
+      let low = 0, high = Math.min(80, characters.length);
+      const prefix = n => characters.slice(0, n).join("") +
+        (n < characters.length ? "…" : "");
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (measure(prefix(mid)) <= limit) low = mid;
+        else high = mid - 1;
+      }
+      entry.text.textContent = prefix(low);
+      entry.labelWidth = Math.ceil(measure(entry.text.textContent)) + 20;
+      entry.plate.setAttribute("width", entry.labelWidth);
+      entry.plate.setAttribute("x", -entry.labelWidth / 2);
+    }
+  }
+
+  // Prioritize the inspected item, then selected endpoints, then unobstructed
+  // overview labels. Never draw a leader that could be mistaken for a citation.
+  function placeTitles(entries, view) {
+    const { width, height, inset } = view;
+    const occupied = [];
+    const candidates = entries.filter(entry => entry.priority > 0).sort((a, b) =>
+      b.priority - a.priority || a.paper.rank - b.paper.rank);
+    for (const entry of candidates) {
+      const { x, y, radius } = entry.screen;
+      if (x < 0 || x > width || y < inset || y > height) continue;
+      const half = entry.labelWidth / 2;
+      const dx = radius + half + 7, dy = radius + 21;
+      const options = [[x, y - dy], [x, y + dy], [x + dx, y], [x - dx, y]];
+      let best = null, cost = Infinity;
+      for (const [cx, cy] of options) {
+        const tx = clamp(cx, half + 6, width - half - 6);
+        const ty = clamp(cy, inset + 17, height - 17);
+        let penalty = Math.hypot(cx - tx, cy - ty) * .05;
+        for (const other of occupied) {
+          if (Math.abs(tx - other.x) < half + other.half + 4 && Math.abs(ty - other.y) < 30) penalty += 10000;
+        }
+        for (const { screen: point } of entries) {
+          const gap = Math.hypot(Math.max(0, Math.abs(tx - point.x) - half), Math.max(0, Math.abs(ty - point.y) - 13));
+          if (gap < point.radius + 3) penalty += point === entry.screen ? 1000 : 100;
+        }
+        if (penalty < cost) {
+          cost = penalty;
+          best = { x: tx, y: ty, half };
+        }
+      }
+      if (entry.priority === 1 && cost >= 100) continue;
+      occupied.push(best);
+      entry.title.setAttribute("transform", `translate(${best.x} ${best.y})`);
+      entry.title.setAttribute("visibility", "visible");
+    }
   }
 
   function citationPath(a, b, selfLoop = false, coincidentDirection = 1) {
@@ -122,20 +257,9 @@
     const controller = new AbortController();
     const { signal } = controller;
 
-    const sceneRadius = graph.nodes.reduce(
-      (best, paper) => Math.max(best, Math.hypot(...positions[paper.id])),
-      0,
-    );
-    const projectedRadius = sceneRadius > 0
-      ? sceneRadius * 4.5 / Math.sqrt(4.5 * 4.5 - sceneRadius * sceneRadius)
-      : 0;
-    const pixelsPerUnit = projectedRadius > 0
-      ? Math.min(193, (height / 2 - 85) / projectedRadius)
-      : 193;
-
     const id = `citation-scene-${++sceneSequence}`;
     const svg = svgElement("svg", {
-      viewBox: `0 0 ${width} ${height}`,
+      viewBox: "0 0 800 540",
       class: "ex-network-svg ex-graph-3d",
       role: "group",
       tabindex: "0",
@@ -179,20 +303,16 @@
         "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle", dy: ".34em",
         fill: "#102d40", "font-weight": "700",
       }, paper.rank == null ? "" : String(paper.rank));
-      const characters = Array.from(paper.title);
-      const shortTitle = characters.length > 30 ? characters.slice(0, 29).join("") + "…" : paper.title;
-      const title = svgElement("text", {
-        class: "ex-spatial-label",
-        "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle",
-        fill: "#203d53", stroke: "#f5f9fc", "stroke-width": "3", "paint-order": "stroke",
-        "font-size": "13", "font-weight": "600", visibility: "hidden",
-      }, shortTitle);
+      const title = svgElement("g", { class: "ex-spatial-label", visibility: "hidden" });
+      const plate = svgElement("rect", { y: -13, height: 26, rx: 7 });
+      const text = svgElement("text", { "text-anchor": "middle", dy: ".34em" });
+      title.append(plate, text);
       group.dataset.nodeId = paper.id;
       group.append(circle, rank);
       nodeLayer.append(group);
       labelLayer.append(title);
       const radius = 12 + 16 * Math.sqrt(safePageRank(paper.pagerank) / peak);
-      return [paper.id, { paper, point: positions[paper.id], kind, group, circle, rank, title, radius }];
+      return [paper.id, { paper, point: positions[paper.id], kind, group, circle, rank, title, text, plate, radius }];
     }));
 
     const edges = graph.edges.filter((edge) => nodes.has(edge.source) && nodes.has(edge.target)).map((edge, index) => {
@@ -224,8 +344,23 @@
     let hoveredNodeId = null, focusedNodeId = null;
     let pointer = null, pendingFrame = 0, destroyed = false;
     let paintedOrder = [...nodes.values()];
-    let paintedLabelOrder = [...nodes.values()];
-    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    const entries = [...nodes.values()];
+    let view = null, home = null, rotated = false;
+
+    function resize() {
+      if (destroyed) return;
+      const width = svg.clientWidth || 800, height = svg.clientHeight || 540;
+      const toolbar = host.parentElement?.querySelector(".ex-graph-toolbar");
+      const inset = toolbar && getComputedStyle(toolbar).position === "absolute"
+        ? toolbar.offsetTop + toolbar.offsetHeight + 6 : 0;
+      if (view && width === view.width && height === view.height && inset === view.inset) return;
+      view = { width, height, inset };
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      fitTitles(entries, width);
+      home = openingAngle(entries, view);
+      if (!rotated) ({ yaw, pitch } = home);
+      draw();
+    }
 
     for (const { paper, group } of nodes.values()) {
       group.addEventListener("pointerenter", () => {
@@ -250,15 +385,7 @@
     }
 
     function draw() {
-      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-      function project([x, y, z]) {
-        const horizontal = x * cy - z * sy;
-        const rotatedDepth = x * sy + z * cy;
-        const vertical = y * cp - rotatedDepth * sp;
-        const depth = y * sp + rotatedDepth * cp;
-        const scale = 4.5 / (4.5 - depth);
-        return { x: width / 2 + horizontal * scale * pixelsPerUnit * zoom, y: height / 2 - vertical * scale * pixelsPerUnit * zoom, depth, scale };
-      }
+      const { points, project } = frame(entries, view, yaw, pitch, zoom);
       grid.forEach(([from, to], index) => {
         const a = project(from), b = project(to), line = gridLines[index];
         line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
@@ -266,11 +393,10 @@
       });
 
       const activeEdge = edges.find(({ edge }) => edge.id === edgeId)?.edge;
-      const projected = [...nodes.values()].map((entry) => {
-        entry.screen = project(entry.point);
-        const { x, y, scale } = entry.screen;
+      entries.forEach((entry, i) => {
+        entry.screen = points[i];
+        const { x, y } = entry.screen;
         const active = entry.paper.id === nodeId || activeEdge?.source === entry.paper.id || activeEdge?.target === entry.paper.id;
-        entry.screen.radius = clamp(entry.radius * scale * Math.sqrt(zoom), 11, 51);
         entry.group.setAttribute("transform", `translate(${x} ${y})`);
         entry.group.setAttribute("aria-pressed", String(Boolean(active)));
         entry.circle.setAttribute("r", entry.screen.radius);
@@ -279,17 +405,17 @@
         entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "4 2" : "none");
         entry.rank.setAttribute("font-size", clamp(entry.screen.radius, 11, 15));
         const hovered = entry.paper.id === hoveredNodeId || entry.paper.id === focusedNodeId;
-        const defaultVisible = nodeId == null && edgeId == null && Number(entry.paper.rank) === 1;
-        entry.title.setAttribute("x", x);
-        entry.title.setAttribute("y", y + entry.screen.radius + 17);
-        entry.title.setAttribute("visibility", active || hovered || defaultVisible ? "visible" : "hidden");
+        const overview = nodeId == null && edgeId == null &&
+          entry.paper.rank > 0 && entry.paper.rank <= (view.width < 600 ? 1 : 3);
+        entry.priority = hovered ? 3 : active ? 2 : overview ? 1 : 0;
+        entry.title.setAttribute("visibility", "hidden");
         entry.title.classList.toggle("is-active", Boolean(active));
         entry.title.classList.toggle("is-hovered", hovered);
-        return entry;
       });
+      placeTitles(entries, view);
 
       // Keep keyboard focus stable while navigating nodes; re-sort when order changes and nodes are unfocused.
-      const depthOrder = [...projected].sort((a, b) =>
+      const depthOrder = [...entries].sort((a, b) =>
         a.screen.depth - b.screen.depth ||
         (String(a.paper.id) < String(b.paper.id) ? -1 : String(a.paper.id) > String(b.paper.id) ? 1 : 0)
       );
@@ -297,13 +423,6 @@
       if (orderChanged && !nodeLayer.contains(document.activeElement)) {
         for (const { group } of depthOrder) nodeLayer.append(group);
         paintedOrder = depthOrder;
-      }
-
-      // Labels do not hold keyboard focus and stay painted above all spheres in depth order.
-      const labelOrderChanged = depthOrder.some((entry, index) => entry !== paintedLabelOrder[index]);
-      if (labelOrderChanged) {
-        for (const { title } of depthOrder) labelLayer.append(title);
-        paintedLabelOrder = depthOrder;
       }
 
       for (const { edge, source, target, group, hit, line } of edges) {
@@ -329,6 +448,7 @@
     }
 
     function rotate(horizontal, vertical) {
+      rotated = true;
       yaw += horizontal;
       pitch = clamp(pitch + vertical, -Math.PI / 2 + .02, Math.PI / 2 - .02);
       scheduleDraw();
@@ -378,7 +498,10 @@
     for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) svg.addEventListener(name, release, { signal });
 
     host.replaceChildren(svg);
-    draw();
+    resize();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+    observer?.observe(svg);
+    if (!observer) window.addEventListener?.("resize", resize, { signal });
     return {
       setSelection(nextNode, nextEdge) {
         if (destroyed) return;
@@ -389,8 +512,8 @@
       setZoom,
       reset() {
         if (destroyed) return;
-        yaw = startYaw;
-        pitch = startPitch;
+        rotated = false;
+        ({ yaw, pitch } = home);
         setZoom(1);
       },
       destroy() {
@@ -398,6 +521,7 @@
         destroyed = true;
         cancelAnimationFrame(pendingFrame);
         pendingFrame = 0;
+        observer?.disconnect();
         controller.abort();
         const pointerId = pointer?.id;
         pointer = null;
