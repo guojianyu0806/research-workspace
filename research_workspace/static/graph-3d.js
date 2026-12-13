@@ -144,12 +144,13 @@
       if (x < 0 || x > width || y < inset || y > height) continue;
       const half = entry.labelWidth / 2;
       const dx = radius + half + 7, dy = radius + 21;
-      const options = [[x, y - dy], [x, y + dy], [x + dx, y], [x - dx, y]];
+      const options = [[x, y - dy], [x, y + dy], [x + dx, y], [x - dx, y],
+        [x, y - dy - 22], [x, y + dy + 22]];
       let best = null, cost = Infinity;
       for (const [cx, cy] of options) {
         const tx = clamp(cx, half + 6, width - half - 6);
         const ty = clamp(cy, inset + 17, height - 17);
-        let penalty = Math.hypot(cx - tx, cy - ty) * .05;
+        let penalty = Math.hypot(cx - tx, cy - ty) * .05 + (Math.abs(cy - y) > dy + 1 ? 5 : 0);
         for (const other of occupied) {
           if (Math.abs(tx - other.x) < half + other.half + 4 && Math.abs(ty - other.y) < 30) penalty += 10000;
         }
@@ -272,47 +273,63 @@
     const labelLayer = svgElement("g", { class: "ex-spatial-labels", "aria-hidden": "true", "pointer-events": "none" });
     svg.append(defs, floor, edgeLayer, nodeLayer, labelLayer);
 
+    // Cool key light above the rank, warm focal material and reflected rim.
     const gradients = {
-      local: ["#f3feff", "#61a8c5", "#164563"],
-      external: ["#f6f8fa", "#a5b4c2", "#536575"],
-      active: ["#fff7d5", "#ecad5b", "#a3522a"],
+      local: ["#e9ffff", "#50c5d2", "#116082", "#10375a", "#4a9fb8"],
+      external: ["#ffffff", "#b4c5da", "#526986", "#304765", "#9eb1c8"],
+      active: ["#fff9d8", "#ffca69", "#ae5719", "#79370d", "#ffc270"],
     };
     for (const [kind, colors] of Object.entries(gradients)) {
-      const gradient = svgElement("radialGradient", { id: `${id}-${kind}`, cx: "34%", cy: "27%", r: "72%" });
-      [0, 44, 100].forEach((offset, index) => {
+      const gradient = svgElement("radialGradient", {
+        id: `${id}-${kind}`, cx: "50%", cy: "50%", fx: "30%", fy: "12%", r: "50%",
+      });
+      [0, 22, 49, 87, 100].forEach((offset, index) => {
         gradient.append(svgElement("stop", { offset: `${offset}%`, "stop-color": colors[index] }));
       });
       defs.append(gradient);
     }
-
-    const grid = [];
-    for (let index = -4; index <= 4; index += 1) {
-      const axis = index * .27;
-      grid.push([[-1.08, -1.07, axis], [1.08, -1.07, axis]]);
-      grid.push([[axis, -1.07, -1.08], [axis, -1.07, 1.08]]);
+    const shadowFill = svgElement("radialGradient", { id: `${id}-shadow` });
+    for (const offset of [0, 100]) {
+      shadowFill.append(svgElement("stop", { offset: `${offset}%`, "stop-color": "#173957",
+        "stop-opacity": offset ? 0 : 1 }));
     }
-    const gridLines = grid.map(() => svgElement("line", { stroke: "#8fa8bb", opacity: ".22" }));
+    defs.append(shadowFill);
+
+    const ground = -1.13;
+    const grid = [];
+    for (let index = -6; index <= 6; index += 1) {
+      const axis = index * .27;
+      grid.push([[-1.62, ground, axis], [1.62, ground, axis]]);
+      grid.push([[axis, ground, -1.62], [axis, ground, 1.62]]);
+    }
+    const gridLines = grid.map((_, i) => svgElement("line", {
+      stroke: "#7195b4", opacity: .23 - Math.abs(Math.floor(i / 2) - 6) * .026,
+    }));
     floor.append(...gridLines);
 
     const peak = graph.nodes.reduce((best, paper) => Math.max(best, safePageRank(paper.pagerank)), .001);
     const nodes = new Map(graph.nodes.map((paper) => {
       const kind = paper.kind === "external_metadata" ? "external" : "local";
-      const group = action(svgElement("g", { class: "ex-spatial-node" }), paper.title, () => onNode(paper.id), signal);
+      const name = paper.rank == null ? paper.title : `局域排名 ${paper.rank}，${paper.title}`;
+      const group = action(svgElement("g", { class: "ex-spatial-node" }), name, () => onNode(paper.id), signal);
       const circle = svgElement("circle", { class: "ex-spatial-ball", "stroke-width": "1.25" });
+      const shadow = svgElement("circle", { r: 1, fill: `url(#${id}-shadow)` });
+      floor.append(shadow);
+      const halo = svgElement("circle", { class: "ex-spatial-halo", fill: "none", "pointer-events": "none" });
       const rank = svgElement("text", {
         "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle", dy: ".34em",
-        fill: "#102d40", "font-weight": "700",
+        class: "ex-spatial-rank", fill: "#fff", "font-weight": "700",
       }, paper.rank == null ? "" : String(paper.rank));
       const title = svgElement("g", { class: "ex-spatial-label", visibility: "hidden" });
       const plate = svgElement("rect", { y: -13, height: 26, rx: 7 });
       const text = svgElement("text", { "text-anchor": "middle", dy: ".34em" });
       title.append(plate, text);
       group.dataset.nodeId = paper.id;
-      group.append(circle, rank);
+      group.append(circle, halo, rank);
       nodeLayer.append(group);
       labelLayer.append(title);
       const radius = 12 + 16 * Math.sqrt(safePageRank(paper.pagerank) / peak);
-      return [paper.id, { paper, point: positions[paper.id], kind, group, circle, rank, title, text, plate, radius }];
+      return [paper.id, { paper, point: positions[paper.id], kind, group, circle, halo, shadow, rank, title, text, plate, radius }];
     }));
 
     const edges = graph.edges.filter((edge) => nodes.has(edge.source) && nodes.has(edge.target)).map((edge, index) => {
@@ -324,7 +341,7 @@
       const edgeDefs = svgElement("defs", {});
       const marker = svgElement("marker", {
         id: markerId, viewBox: "0 0 10 10", refX: 9, refY: 5,
-        markerWidth: 7, markerHeight: 7, markerUnits: "userSpaceOnUse", orient: "auto",
+        markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto",
       });
       marker.append(svgElement("path", { class: "ex-spatial-edge-arrow", d: "M1 1 L9 5 L1 9 Z", fill: "#68869b" }));
       edgeDefs.append(marker);
@@ -348,7 +365,7 @@
     let view = null, home = null, rotated = false;
 
     function resize() {
-      if (destroyed) return;
+      if (destroyed || svg.isConnected === false) return;
       const width = svg.clientWidth || 800, height = svg.clientHeight || 540;
       const toolbar = host.parentElement?.querySelector(".ex-graph-toolbar");
       const inset = toolbar && getComputedStyle(toolbar).position === "absolute"
@@ -392,9 +409,26 @@
         line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
       });
 
+      // Project the two local ground-plane tangents to form a shadow ellipse.
+      // Its footprint spreads and softens with clearance above the plane.
+      const incidence = Math.sin(pitch) - ground / 4.5;
+      floor.setAttribute("opacity", clamp(incidence * 3, 0, 1));
+      function groundShadow({ point: [x, y, z], screen, shadow }) {
+        const clearance = y - ground;
+        const origin = project([x, ground, z]);
+        const u = project([x + .01, ground, z]), v = project([x, ground, z + .01]);
+        const spread = screen.radius * (1.55 + clearance) * origin.scale / screen.scale;
+        const factor = spread / Math.max(.001, Math.hypot(u.x - origin.x, v.x - origin.x));
+        const matrix = [u.x - origin.x, u.y - origin.y, v.x - origin.x, v.y - origin.y]
+          .map(axis => axis * factor);
+        shadow.setAttribute("transform", `matrix(${matrix.join(" ")} ${origin.x} ${origin.y})`);
+        shadow.setAttribute("opacity", .28 / (1 + clearance * 3));
+      }
+
       const activeEdge = edges.find(({ edge }) => edge.id === edgeId)?.edge;
       entries.forEach((entry, i) => {
         entry.screen = points[i];
+        groundShadow(entry);
         const { x, y } = entry.screen;
         const active = entry.paper.id === nodeId || activeEdge?.source === entry.paper.id || activeEdge?.target === entry.paper.id;
         entry.group.setAttribute("transform", `translate(${x} ${y})`);
@@ -403,7 +437,8 @@
         entry.circle.setAttribute("fill", `url(#${id}-${active ? "active" : entry.kind})`);
         entry.circle.setAttribute("stroke", active ? "#a65229" : entry.kind === "external" ? "#576b7e" : "#255c77");
         entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "4 2" : "none");
-        entry.rank.setAttribute("font-size", clamp(entry.screen.radius, 11, 15));
+        entry.halo.setAttribute("r", entry.screen.radius + 4);
+        entry.rank.setAttribute("font-size", clamp(entry.screen.radius * .85, 11, 16));
         const hovered = entry.paper.id === hoveredNodeId || entry.paper.id === focusedNodeId;
         const overview = nodeId == null && edgeId == null &&
           entry.paper.rank > 0 && entry.paper.rank <= (view.width < 600 ? 1 : 3);
@@ -437,8 +472,14 @@
         group.setAttribute("aria-pressed", String(active));
         hit.setAttribute("d", shape);
         line.setAttribute("d", shape);
-        line.setAttribute("stroke-width", active ? "2.8" : "1.3");
-        line.setAttribute("opacity", active ? "1" : nodeId && edge.source !== nodeId && edge.target !== nodeId ? ".33" : ".76");
+        const outgoing = nodeId != null && edge.source === nodeId;
+        const incoming = nodeId != null && edge.target === nodeId;
+        group.dataset.relation = outgoing && incoming ? "self" : outgoing ? "outgoing" : incoming ? "incoming" : "";
+        const related = incoming || outgoing;
+        const dim = !related && !active && (nodeId != null || edgeId != null);
+        const depth = clamp((a.depth + b.depth) / 4 + .5, 0, 1);
+        line.setAttribute("stroke-width", active ? 3 : related ? 2.2 : 1.25 + .55 * depth);
+        line.setAttribute("opacity", dim ? .19 : active || related ? 1 : .64 + .29 * depth);
       }
     }
 
@@ -483,6 +524,11 @@
       svg.setPointerCapture(event.pointerId);
       svg.classList.add("is-dragging");
     }, { signal });
+    // Cancel only native gestures that start on the rotating surface. A fling
+    // otherwise suppresses the next tap in Chromium even after pointerup.
+    svg.addEventListener("touchstart", (event) => {
+      if (pointer && event.cancelable) event.preventDefault();
+    }, { passive: false, signal });
     svg.addEventListener("pointermove", (event) => {
       if (pointer?.id !== event.pointerId) return;
       rotate((event.clientX - pointer.x) * .008, (event.clientY - pointer.y) * .008);

@@ -489,7 +489,7 @@
     let drag = null;
     const uid = `ex-graph-${++graphSequence}`;
     const shell = node("section", "explore-graph ex-shell");
-    const header = heading("CITATION NETWORK", "把论文放回引用关系中", "连线只来自可核验的参考书目。点击节点或连线，查看原文依据。");
+    const header = heading("CITATION NETWORK", "把论文放回引用关系中", "箭头从引用方指向被引论文。选择连线即可核对原文。");
     const rebuild = button("更新引用图谱", () => refresh(), "ex-button ex-primary");
     header.append(rebuild);
     const notice = noticeBox();
@@ -516,7 +516,10 @@
     modeHint.setAttribute("role", "status");
     const legend = node("div", "ex-graph-legend");
     legend.append(node("span", "ex-legend-local", "本地原文"), node("span", "ex-legend-external", "外部书目"), node("span", "", "节点大小：局域 PageRank"));
-    visual.append(toolbar, graphHost, modeHint, legend);
+    const directionKey = node("div", "ex-direction-key");
+    directionKey.hidden = true;
+    directionKey.append(node("span", "ex-outgoing", "本文引用"), node("span", "ex-incoming", "引用本文"));
+    visual.append(toolbar, graphHost, directionKey, modeHint, legend);
     const aside = node("aside", "ex-graph-details");
     const detail = node("div", "ex-graph-selection");
     detail.setAttribute("aria-live", "polite");
@@ -615,6 +618,7 @@
     if (!graphResizeObserver) window.addEventListener("resize", scheduleTypography);
 
     function updateModeControls() {
+      directionKey.hidden = mode !== "3d" || !selectedNode;
       shell.dataset.graphMode = mode;
       modeSwitch.dataset.graphMode = mode;
       planarButton.setAttribute("aria-pressed", String(mode === "2d"));
@@ -626,7 +630,8 @@
         : spatialAvailable ? "拖动空白区域平移。使用滚轮或按钮缩放。"
           : "当前可使用平面图谱。拖动平移，使用滚轮或按钮缩放。";
       const explanation = mode === "3d" ? graph.scene.method?.explanation : "图上距离仅用于排布。";
-      layoutDescription.textContent = `圈内数字为当前图的 PageRank 排名。${explanation || ""}`;
+      layoutDescription.textContent = `圈内数字为当前图的 PageRank 排名。${explanation || ""}` +
+        (mode === "3d" ? "透视会改变节点的显示大小，请以排名和数值为准。" : "");
     }
     function updateZoomControls() {
       const active = Boolean(viewport || spatial);
@@ -665,6 +670,7 @@
       return point.matrixTransform(svg.getScreenCTM().inverse());
     }
     function highlightSelection() {
+      directionKey.hidden = !spatial || !selectedNode;
       if (spatial) {
         spatial.setSelection(selectedNode, selectedEdge?.id ?? null);
         return;
@@ -705,6 +711,7 @@
       revealDetailOnNarrowViewport();
     }
     function renderDetail() {
+      const restoreFocus = detail.contains(document.activeElement);
       detail.replaceChildren();
       if (!graph) return;
       const nodes = new Map(graph.nodes.map((item) => [item.id, item]));
@@ -739,8 +746,27 @@
           detail.append(button(`${outgoing ? "引用 → " : "被引自 ← "}${nodes.get(outgoing ? edge.target : edge.source)?.title || "文献"}`, () => openEdge(edge), "ex-edge-item"));
         });
         if (!connections.length) detail.append(node("p", "ex-muted", "当前集合中尚无已确认引用关系，不能据此认定其没有学术影响。"));
+      } else if (graph.edges.length) {
+        detail.append(node("span", "ex-kicker", "LOCAL PAGERANK"), node("h3", "", "局域排名靠前的论文"));
+        const list = node("div", "ex-graph-papers");
+        const ranked = graph.nodes.filter(paper => paper.rank > 0)
+          .sort((a, b) => a.rank - b.rank).slice(0, 3);
+        for (const paper of ranked) {
+          const item = button("", () => openNode(paper.id), "ex-graph-paper");
+          item.append(node("span", "ex-paper-rank", String(paper.rank).padStart(2, "0")),
+            node("span", "ex-graph-paper-title", paper.title));
+          list.append(item);
+        }
+        detail.append(list, node("p", "ex-muted", "选择论文查看引用与被引记录。排名仅反映当前集合。"));
       } else {
-        detail.append(node("span", "ex-kicker", "FOLLOW THE EVIDENCE"), node("h3", "", "选择一个节点或一条连线"), node("p", "ex-muted", "这里会显示文献、引用方向和可定位的原文依据。"));
+        detail.append(node("span", "ex-kicker", "FOLLOW THE EVIDENCE"), node("h3", "", "尚无已确认引用"),
+          node("p", "ex-muted", "只有能核对原文的关系才会连线。可先查看文献身份或待确认记录。"));
+      }
+      if (restoreFocus) {
+        const title = detail.querySelector("h3");
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+        aside.scrollTop = 0;
       }
     }
 
@@ -893,7 +919,12 @@
         selectedNode = null; selectedEdge = null;
         const localCount = graph.nodes.filter((item) => item.kind === "local_document").length;
         const externalCount = graph.nodes.length - localCount;
-        scope.textContent = `${localCount} 篇本地文献 · ${externalCount} 个外部书目 · ${graph.edges.length} 条已确认引用 · ${date(graph.generated_at)}`;
+        const counts = [[localCount, "篇本地文献"], [externalCount, "个外部书目"], [graph.edges.length, "条已确认引用"]];
+        scope.replaceChildren(...counts.map(([count, label]) => {
+          const metric = node("span", "ex-graph-count");
+          metric.append(node("strong", "", count), ` ${label}`);
+          return metric;
+        }), node("span", "ex-graph-time", `更新于 ${date(graph.generated_at)}`));
         methodText.replaceChildren(node("p", "", graph.method?.direction || "A → B 表示 A 的参考书目引用 B。"), node("p", "", graph.method?.explanation || "中心性只反映当前文献集合。"));
         unresolved.replaceChildren(node("summary", "", `尚未确认的关系 · ${graph.unresolved_count || 0}`));
         if ((graph.unresolved_count || 0) > (graph.unresolved?.length || 0)) unresolved.append(node("p", "ex-muted", `仅展示前 ${graph.unresolved.length} 条未确认记录。`));

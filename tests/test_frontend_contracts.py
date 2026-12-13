@@ -875,6 +875,29 @@ const activeLabels = labelLayer.children.filter((el) => el.classList.contains("i
 assert.strictEqual(activeLabels.length, 2);
 assert.ok(activeLabels.every((el) => el.getAttribute("visibility") === "visible"));
 
+// A selected edge isolates one piece of evidence. Node selection distinguishes
+// the two directions without manufacturing a reverse link or mislabelling a loop.
+const renderedEdge = id => edgeLayer.children.find(g => g.dataset.edgeId === id);
+const opacity = id => Number(renderedEdge(id).children[3].getAttribute("opacity"));
+assert.ok(opacity("a->b") > opacity("b->a"));
+instance.setSelection("a", null);
+flushRaf();
+assert.strictEqual(renderedEdge("a->b").dataset.relation, "outgoing");
+assert.strictEqual(renderedEdge("b->a").dataset.relation, "incoming");
+assert.strictEqual(renderedEdge("a->a").dataset.relation, "self");
+instance.setSelection("b", null);
+flushRaf();
+assert.strictEqual(renderedEdge("a->d").dataset.relation, "");
+assert.ok(opacity("a->b") > opacity("a->d"));
+const shadows = floor.children.filter(el => el.tagName === "circle");
+assert.strictEqual(shadows.length, 4);
+const transforms = () => shadows.map(el => el.getAttribute("transform"));
+const initialShadows = transforms();
+svg.dispatch("keydown", {key: "ArrowRight"});
+flushRaf();
+assert.notDeepStrictEqual(transforms(), initialShadows);
+assert.ok(transforms().every(t => t.startsWith("matrix(") && !/NaN|Infinity/.test(t)));
+
 // 4. Hover toggles .is-hovered cleanly on labelLayer
 const nodeC = nodeLayer.children.find((g) => g.dataset.nodeId === "c");
 nodeC.dispatch("pointerenter");

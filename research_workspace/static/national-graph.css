@@ -48,29 +48,30 @@
 
 .explore-graph .ex-graph-scope {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 16px;
-  margin: 0 0 18px;
-  background: var(--ng-paper);
-  border: 1px solid var(--ng-line);
-  border-left: 3px solid var(--ng-accent);
-  border-radius: 10px;
-  box-shadow: 0 1px 4px rgba(35, 61, 112, 0.05);
-  color: var(--ng-ink);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 24px;
+  border: 0;
+  background: transparent;
+  margin: 0 0 16px;
+  padding: 0;
+  color: var(--ng-muted);
   font-size: 14px;
-  line-height: 1.7;
   font-variant-numeric: tabular-nums;
 }
 
-.explore-graph .ex-graph-scope::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--ng-ready);
-  box-shadow: 0 0 0 3px var(--ng-ready-soft);
+.explore-graph .ex-graph-count strong {
+  color: var(--ng-ink);
+  font: 700 19px var(--utility, Consolas, monospace);
+}
+
+.explore-graph .ex-graph-count:nth-child(3) strong {
+  color: var(--ng-ready);
+}
+
+.explore-graph .ex-graph-time {
+  margin-left: auto;
+  font-size: 13px;
 }
 
 /* ==========================================================================
@@ -120,6 +121,7 @@
   position: absolute;
   top: 14px;
   right: 14px;
+  touch-action: manipulation;
   z-index: 3;
   display: flex;
   align-items: center;
@@ -340,10 +342,10 @@
 }
 
 .explore-graph[data-graph-mode="3d"] .ex-graph-host {
-  background-color: #f1f6fc;
+  background-color: #ebf3fb;
   background-image:
-    radial-gradient(ellipse 76% 58% at 50% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(242, 247, 253, 0.88) 56%, rgba(226, 236, 248, 0.94) 100%),
-    linear-gradient(180deg, #f8fbff 0%, #eaf1fa 100%);
+    radial-gradient(ellipse 68% 66% at 40% 34%, #ffffff 0%, #f4faffb8 58%, transparent 100%),
+    linear-gradient(160deg, #d8edef 0%, #eef4ff 52%, #cfdeee 100%);
   background-size: 100% 100%;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85),
               inset 0 -18px 28px rgba(28, 39, 64, 0.035);
@@ -396,7 +398,30 @@
   outline: none;
 }
 
-/* 仅对光晕与描边宽度过渡，绝不对 r / transform / d 过渡以保持拖拽 60fps */
+.explore-graph .ex-spatial-halo {
+  stroke: #cb7730;
+  stroke-width: 1.5px;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.explore-graph .ex-spatial-node[aria-pressed="true"] .ex-spatial-halo {
+  opacity: .8;
+}
+
+.explore-graph .ex-spatial-node:focus-visible .ex-spatial-halo {
+  opacity: 1;
+  stroke: var(--ng-accent);
+}
+
+.explore-graph .ex-spatial-rank {
+  font-family: var(--utility, Consolas, monospace);
+  paint-order: stroke;
+  stroke: #0b2e49a8;
+  stroke-width: 1.3px;
+}
+
+/* 拖动时几何参数直接跟随手势。 */
 .explore-graph .ex-graph-3d .ex-spatial-ball {
   transition: filter 160ms ease, stroke-width 160ms ease;
 }
@@ -453,7 +478,49 @@
 
 /* 共享 CSS 变量驱动 3D 边与箭头同色，避免 hover/focus 期间曲线与箭头颜色脱节 */
 .explore-graph .ex-graph-3d .ex-spatial-edge {
-  --spatial-edge-color: #68869b;
+  --spatial-edge-color: #537697;
+}
+
+.explore-graph .ex-spatial-edge[data-relation="outgoing"] {
+  --spatial-edge-color: var(--ng-ready);
+}
+
+.explore-graph .ex-spatial-edge[data-relation="incoming"] {
+  --spatial-edge-color: var(--ng-accent);
+}
+
+.explore-graph .ex-spatial-edge[data-relation="incoming"] .ex-spatial-edge-line {
+  stroke-dasharray: 6 3;
+}
+
+.explore-graph .ex-direction-key {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  padding: 8px;
+  font-size: 14px;
+  border-top: 1px solid var(--ng-line);
+}
+
+.explore-graph .ex-outgoing {
+  color: var(--ng-ready);
+}
+
+.explore-graph .ex-incoming {
+  color: var(--ng-accent);
+}
+
+.explore-graph .ex-direction-key span::before {
+  content: "";
+  display: inline-block;
+  width: 26px;
+  border-top: 2px solid;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+
+.explore-graph .ex-direction-key .ex-incoming::before {
+  border-top-style: dashed;
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-edge:hover {
@@ -625,7 +692,7 @@
 
 .explore-graph[data-graph-mode="3d"] .ex-legend-local::before {
   border-color: #255c77;
-  background: radial-gradient(circle at 34% 27%, #f3feff 0%, #61a8c5 48%, #164563 100%);
+  background: radial-gradient(circle at 34% 27%, #e9ffff 0%, #116082 48%, #10375a 100%);
   box-shadow: 0 1px 3px rgba(22, 69, 99, 0.28);
 }
 
@@ -725,6 +792,48 @@
   line-height: 1.55;
   color: var(--ng-ink);
   margin: 0 0 10px;
+}
+
+.explore-graph .ex-graph-selection:has(.ex-graph-papers) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.explore-graph .ex-graph-paper {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  text-align: left;
+  min-height: 46px;
+  padding: 11px 6px;
+  border: 0;
+  border-top: 1px solid var(--ng-line);
+  border-radius: 0;
+  color: var(--ng-ink);
+  background: transparent;
+  font: 600 15px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.explore-graph .ex-graph-paper:hover,
+.explore-graph .ex-graph-paper:focus-visible {
+  background: var(--ng-accent-soft);
+  color: var(--ng-accent-hover);
+}
+
+.explore-graph .ex-paper-rank {
+  font: 700 15px/1.5 var(--utility, Consolas, monospace);
+  color: #116082;
+}
+
+.explore-graph .ex-graph-paper .ex-graph-paper-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* 引用方向条（A → B） */
@@ -1053,10 +1162,15 @@
   }
 
   .explore-graph .ex-graph-scope {
-    padding: 10px 12px;
-    margin-bottom: 14px;
-    font-size: 13.5px;
+    gap: 3px 12px;
+    margin-bottom: 12px;
+    font-size: 13px;
     line-height: 1.65;
+  }
+
+  .explore-graph .ex-graph-time {
+    width: 100%;
+    margin-left: 0;
   }
 
   .explore-graph .ex-graph-toolbar {
