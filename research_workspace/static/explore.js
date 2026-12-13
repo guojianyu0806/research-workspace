@@ -479,7 +479,8 @@
     let requestSequence = 0;
     let graph = null;
     let mode = "2d";
-    let userSelectedMode = false;
+    // A missing layout may temporarily force 2D without changing the user's choice.
+    let preferredMode = "3d";
     let spatialAvailable = false;
     let spatial = null;
     let selectedNode = null;
@@ -799,7 +800,7 @@
     }
     function switchMode(next) {
       if (next === "3d" && !spatialAvailable) return;
-      userSelectedMode = true;
+      preferredMode = next;
       if (next === mode) return;
       mode = next;
       drawGraph();
@@ -930,8 +931,7 @@
             return Array.isArray(point) && point.length === 3 &&
               point.every((coordinate) => Number.isFinite(coordinate) && Math.abs(coordinate) <= 1);
           });
-        if (!spatialAvailable) mode = "2d";
-        else if (!userSelectedMode) mode = "3d";
+        mode = spatialAvailable ? preferredMode : "2d";
         selectedNode = null; selectedEdge = null;
         const localCount = graph.nodes.filter((item) => item.kind === "local_document").length;
         const externalCount = graph.nodes.length - localCount;

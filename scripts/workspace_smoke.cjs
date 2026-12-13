@@ -241,6 +241,33 @@ async function main() {
     const locals = graph.nodes.filter(node => node.kind === 'local_document');
     assert.ok(locals.length >= 2);
     assert.ok(locals.every(node => baseline.some(item => item.id === (node.document_id || node.id))));
+    // Exercise both real views. A single incomplete response must not overwrite
+    // the preferred mode, and an explicit planar choice survives a refresh.
+    const planar = page.locator('[data-graph-view="2d"]');
+    const spatial = page.locator('[data-graph-view="3d"]');
+    const updateGraph = page.getByRole('button', {name: '更新引用图谱', exact: true});
+    await page.locator('.ex-graph-3d').waitFor();
+    await planar.click();
+    await spatial.click();
+    await page.route('**/api/graph?**', async route => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      delete payload.scene.positions[locals[0].id];
+      await route.fulfill({response, json: payload});
+    }, {times: 1});
+    await updateGraph.click();
+    await page.locator('.ex-network-node').first().waitFor();
+    assert.ok(await spatial.isDisabled());
+    await updateGraph.click();
+    await page.locator('.ex-graph-3d').waitFor();
+    await planar.click();
+    const completed = page.waitForResponse(res => new URL(res.url()).pathname === '/api/graph');
+    await updateGraph.click();
+    await completed;
+    await updateGraph.waitFor();
+    assert.equal(await planar.getAttribute('aria-pressed'), 'true');
+    assert.ok(await spatial.isEnabled());
+    check('Layout fallback preserves the preferred view and planar refresh stays planar');
     assert.equal(await page.locator('.ex-network-node:not(.is-external)').count(), locals.length);
     await page.locator('.ex-network-node:not(.is-external)').first().click();
     await page.locator('.ex-graph-selection h3').waitFor();
