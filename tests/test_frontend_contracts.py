@@ -454,6 +454,7 @@ def test_index_html_static_assets_exist_and_follow_cascade_order():
 
     assert css_links.index("/static/modern-theme.css") < css_links.index("/static/national-graph.css")
     assert css_links.index("/static/national-graph.css") < css_links.index("/static/national-research.css")
+    assert css_links.index("/static/national-research.css") < css_links.index("/static/workspace-layout.css")
     assert js_links.index("/static/graph-3d.js") < js_links.index("/static/explore.js")
 
 

@@ -71,7 +71,7 @@
 
 .explore-graph .ex-graph-time {
   margin-left: auto;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* ==========================================================================
@@ -279,7 +279,7 @@
   text-align: center;
   font-family: var(--utility, Consolas, monospace);
   font-variant-numeric: tabular-nums;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ng-ink);
   user-select: none;
@@ -760,7 +760,7 @@
   background: var(--ng-tint);
   color: var(--ng-muted);
   font-family: var(--utility, Consolas, monospace);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.9px;
 }
@@ -1017,7 +1017,7 @@
 }
 
 .explore-graph .ex-method p {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.75;
   color: var(--ng-muted);
   margin: 8px 0 0;
@@ -1038,7 +1038,7 @@
   border: 1px solid var(--ng-line);
   border-radius: 8px;
   background: var(--ng-paper);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -1164,7 +1164,7 @@
   .explore-graph .ex-graph-scope {
     gap: 3px 12px;
     margin-bottom: 12px;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.65;
   }
 
@@ -1194,7 +1194,7 @@
 
   .explore-graph .ex-graph-toolbar > span {
     min-width: 42px;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .explore-graph .ex-graph-toolbar > .ex-text-button {
@@ -1210,14 +1210,14 @@
 
   .explore-graph .ex-graph-mode-hint {
     padding: 8px 12px;
-    font-size: 13.5px;
+    font-size: 14px;
   }
 
   .explore-graph .ex-graph-legend {
     justify-content: flex-start;
     padding: 10px 12px;
     gap: 8px 14px;
-    font-size: 13.5px;
+    font-size: 14px;
   }
 
   .explore-graph .ex-graph-details {

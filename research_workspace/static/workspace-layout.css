@@ -50,6 +50,10 @@
 }
 #moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) > :is(.rm-header,.rs-heading,.ex-heading) > div:first-child {
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
   margin-right: auto;
 }
 #moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) > :is(.rm-header,.rs-heading,.ex-heading) h2 {
@@ -269,7 +273,7 @@
   #moduleRoot .explore-graph .ex-heading .ex-graph-scope { order: 3; flex: 1 1 100%; gap: 2px 12px; }
 }
 @media (max-width: 430px) {
-  #moduleRoot .explore-graph .ex-heading .ex-graph-scope { font-size: 13px; gap: 2px 9px; }
+  #moduleRoot .explore-graph .ex-heading .ex-graph-scope { gap: 2px 8px; }
   #moduleRoot .explore-graph .ex-graph-count strong { font-size: 16px; }
   #moduleRoot .explore-graph .ex-graph-host:not(:has(.ex-empty)),
   #moduleRoot .explore-graph .ex-network-svg {

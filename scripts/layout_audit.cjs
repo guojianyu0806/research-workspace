@@ -66,7 +66,12 @@ function responseFor(url,method){
   if(p==='/api/research/tasks')return {jobs:filled&&jobsPresent?jobs:[]};
   if(p.startsWith('/api/research/tasks/'))return {job:jobs.find(job=>p.endsWith(job.id))||jobs[0]};
   if(p==='/api/datasets')return {datasets:filled&&datasetsPresent?[dataset]:[]};
-  if(p.endsWith('/charts'))return {chart:{id:'fixture-chart',spec:{title:'SYNTHETIC 数据图表排版结果'},caption:prose,transformations:{dropped_csv_rows:[],minmax_normalized:true}}};
+  if(p.endsWith('/charts')){
+    const spec={title:'SYNTHETIC 数据图表排版结果',kind:'radar3d',x:headers[0],labels:dataset.rows.map(row=>row[0]),
+      series:headers.slice(1,3).map((name,i)=>({name,values:dataset.rows.map(row=>row[i+1])})),
+      radar:{camera:{yaw_degrees:35,elevation_degrees:30}}};
+    return {chart:{id:'fixture-chart',spec,caption:prose,transformations:{dropped_csv_rows:[],minmax_normalized:false}}};
+  }
   if(p.startsWith('/api/datasets/'))return {dataset};
   if(p==='/api/subscriptions')return {subscriptions:filled?[{id:'fixture-subscription',query:longTitle,enabled:true,interval_hours:24,field:'all',last_checked_at:timestamp,next_check_at:timestamp,last_error:'合成状态：上次请求没有完成，等待下次检查。'+prose}]:[]};
   if(p==='/api/recommendations'||p==='/api/discover/search')return {items:filled?papers:[],retrieved_at:timestamp,cached:true};
@@ -168,7 +173,7 @@ function measureShell(){
   const content=document.querySelector('#workspace:not([hidden]),#moduleRoot:not([hidden])');
   const moduleShell=content.id==='moduleRoot'?content.firstElementChild:null;
   const moduleHeading=moduleShell?.querySelector(':scope > header h2');
-  return {viewport:{width:innerWidth,height:innerHeight},header:rect(header),headerStyle:style(header),navigation:rect(nav),navigationStyle:style(nav),navigationScrollLeft:nav.scrollLeft,buttons:[...nav.querySelectorAll('[data-module]')].map(el=>({module:el.dataset.module,...rect(el),x:el.getBoundingClientRect().x+nav.scrollLeft,style:style(el)})),content:rect(content),moduleShell:moduleShell?{...rect(moduleShell),padding:getComputedStyle(moduleShell).padding}:null,moduleHeading:moduleHeading?{...rect(moduleHeading),style:style(moduleHeading)}:null,headerControls:[...header.querySelectorAll('button')].map(el=>({id:el.id,...rect(el),style:style(el),scrollWidth:el.scrollWidth,clientWidth:el.clientWidth})),documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,bodyScrollTop:document.scrollingElement.scrollTop,focus:document.body.classList.contains('reader-focus')};
+  return {viewport:{width:innerWidth,height:innerHeight},header:rect(header),headerStyle:style(header),navigation:rect(nav),navigationStyle:style(nav),navigationScrollLeft:nav.scrollLeft,buttons:[...nav.querySelectorAll('[data-module]')].map(el=>({module:el.dataset.module,...rect(el),x:el.getBoundingClientRect().x+nav.scrollLeft,style:style(el)})),content:rect(content),moduleShell:moduleShell?{...rect(moduleShell),padding:getComputedStyle(moduleShell).padding}:null,moduleHeading:moduleHeading?{...rect(moduleHeading),style:style(moduleHeading)}:null,headerControls:[...header.querySelectorAll('.header-actions button')].map(el=>({id:el.id,...rect(el),style:style(el),scrollWidth:el.scrollWidth,clientWidth:el.clientWidth})),documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,bodyScrollTop:document.scrollingElement.scrollTop,focus:document.body.classList.contains('reader-focus')};
 }
 
 async function shellAudit(page,ready,module){
@@ -185,7 +190,24 @@ async function shellAudit(page,ready,module){
     await page.waitForTimeout(160);
     const metrics=await page.evaluate(measureShell),filename=name+'.png';
     await page.screenshot({path:path.join(output,filename),fullPage:false});
-    const controlsFit=metrics.headerControls.every(button=>button.x>=-1&&button.x+button.width<=metrics.viewport.width+1&&button.y>=metrics.header.y-1&&button.y+button.height<=metrics.header.y+metrics.header.height+1);
+    // Navigation now shares the masthead. Its buttons scroll independently of account actions.
+    const nav=metrics.navigation;
+    const navFits=nav.x>=-1&&nav.x+nav.width<=metrics.viewport.width+1&&nav.y>=metrics.header.y-1&&nav.y+nav.height<=metrics.header.y+metrics.header.height+1;
+    const controlsFit=navFits&&metrics.headerControls.length===4&&metrics.headerControls.every(button=>button.x>=-1&&button.x+button.width<=metrics.viewport.width+1&&button.y>=metrics.header.y-1&&button.y+button.height<=metrics.header.y+metrics.header.height+1);
+    const selected=await page.locator('.module-navigation [aria-pressed=true]').boundingBox();
+    behaviorCheck(name+'-selected-module-visible',Boolean(selected)&&selected.x>=nav.x-1&&selected.x+selected.width<=nav.x+nav.width+1,{selected,nav});
+    const primary={
+      '1440-content-reader':'#readerToolbar',
+      '1440-content-manage':'.rm-metadata-layout button[type=submit]',
+      '1440-empty-research':'.rs-task-form button[type=submit]',
+      '1440-content-discovery':'.ex-search-form:not([hidden]) button[type=submit]',
+      '1440-content-graph':'.ex-graph-legend',
+      '1440-content-data':'.rs-chart-form button[type=submit]',
+    }[name];
+    if(primary){
+      const box=await page.locator(primary).boundingBox();
+      behaviorCheck(name+'-primary-in-view',Boolean(box)&&box.y>=metrics.content.y-1&&box.y+box.height<=metrics.viewport.height+1,{primary,box});
+    }
     const noOverflow=metrics.documentWidth<=metrics.viewport.width+1&&metrics.bodyWidth<=metrics.viewport.width+1&&metrics.bodyScrollTop===0;
     behaviorCheck(name+'-frame-within-viewport',noOverflow&&controlsFit,{documentWidth:metrics.documentWidth,bodyWidth:metrics.bodyWidth,bodyScrollTop:metrics.bodyScrollTop,viewport:metrics.viewport,headerControls:metrics.headerControls});
     let consistent=true;
@@ -342,7 +364,16 @@ async function main(){
         }
         if(!live){await page.locator('#accountButton').click();await page.locator('#accountDialog[open]').waitFor();await audit(page,prefix+'-account-dialog');await page.locator('#closeAccount').click();await page.locator('#modelSettingsButton').click();await page.locator('.ms-dialog[open]').waitFor();await audit(page,prefix+'-model-dialog');await page.getByRole('button',{name:'关闭模型设置并清空密钥输入'}).click();}
       }
-      if(!live){filled=true;jobsPresent=false;await ready();await module('research');await audit(page,size.width+'-documents-without-jobs-research');behaviorCheck(size.width+'-documents-without-jobs-hides-result',!await page.locator('.rs-task-detail').isVisible());jobsPresent=true;}
+      if(!live){filled=true;jobsPresent=false;await ready();await module('research');await audit(page,size.width+'-documents-without-jobs-research');behaviorCheck(size.width+'-documents-without-jobs-hides-result',!await page.locator('.rs-task-detail').isVisible());
+        const filter=page.getByRole('searchbox',{name:'筛选参考文献'});
+        const first=page.locator('.rs-document-choice input:not(:disabled)').first();
+        await first.check();
+        await filter.fill('no-matching-fixture');
+        behaviorCheck(size.width+'-filter-preserves-selection',await first.isChecked()&&!await first.isVisible()&&
+          (await page.locator('.rs-selected-count').innerText()).includes('已选 1 篇')&&!await page.locator('.rs-history-filters').isVisible());
+        await filter.fill('');await first.uncheck();
+        behaviorCheck(size.width+'-reset-selection',(await page.locator('.rs-selected-count').innerText()).includes('已选 0 篇'));
+        jobsPresent=true;}
     }
     if(!live){await page.setViewportSize({width:844,height:390});await ready();await page.locator('#accountButton').click();await audit(page,'844x390-account-dialog');await page.locator('#closeAccount').click();await page.locator('#modelSettingsButton').click();await audit(page,'844x390-model-dialog');await page.getByRole('button',{name:'关闭模型设置并清空密钥输入'}).click();accountMode=true;for(const width of [1440,602,560,320]){await page.setViewportSize({width,height:844});await ready();await audit(page,width+'-long-account-header');await page.locator('#accountButton').click();await audit(page,width+'-long-account-dialog');await page.locator('#closeAccount').click();}}
     report.passed=report.pageErrors.length===0&&report.consoleErrors.length===0&&report.blockedRequests.length===0&&report.snapshots.every(snapshot=>snapshot.passed)&&report.behaviorChecks.every(check=>check.passed);

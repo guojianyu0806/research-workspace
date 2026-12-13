@@ -583,7 +583,7 @@
         (!documentId || (job.document_ids || []).includes(documentId)));
       if (!jobs.length) {
         historyList.replaceChildren();
-        if (!state.historyLoading) historyList.append(node("p", "rs-muted rs-small",
+        if (!state.historyLoading && historyNotice.hidden) historyList.append(node("p", "rs-muted rs-small",
           documentId || status ? "没有符合筛选条件的任务。" : "暂无研究任务。创建后可在这里查看结果与原文证据。"));
         return;
       }

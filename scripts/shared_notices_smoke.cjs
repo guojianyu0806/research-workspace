@@ -51,7 +51,18 @@ async function main(){
   await page.getByRole('tab',{name:'参考文献筛选',exact:true}).click();await page.getByRole('button',{name:'应用本地筛选',exact:true}).waitFor();
   fail='/references/';await verify('reference filtering','.rr-shell form',()=>page.getByRole('button',{name:'应用本地筛选',exact:true}).click());fail='';
   await moduleButton('问答与写作').click();await page.getByRole('button',{name:'刷新资料与任务',exact:true}).waitFor();
-  fail='/research/tasks';await verify('research refresh','.rs-task-form',()=>page.getByRole('button',{name:'刷新资料与任务',exact:true}).click());fail='';
+  const refresh=page.getByRole('button',{name:'刷新资料与任务',exact:true});
+  await page.locator('.rs-document-choice').first().waitFor();
+  const draft=await measure(page.locator('.rs-task-form'));
+  fail='/research/tasks';await refresh.click();
+  const historyError=page.locator('.rs-history-notice').filter({hasText:'任务历史读取失败'});
+  await historyError.waitFor();
+  check('History failure offers a local retry without a false empty state',
+    (await historyError.innerText()).includes('刷新资料与任务') && !(await page.locator('.rs-history').innerText()).includes('暂无研究任务'));
+  check('History failure keeps the draft in place',JSON.stringify(draft)===JSON.stringify(await measure(page.locator('.rs-task-form'))));
+  fail='/capabilities';await verify('research refresh','.rs-task-form',()=>refresh.click());fail='';
+  await refresh.click();await historyError.waitFor({state:'hidden'});
+  await page.locator('.rs-history').getByText('暂无研究任务',{exact:false}).waitFor();
   await moduleButton('发现与追踪').click();await page.getByRole('searchbox',{name:'公开检索关键词'}).fill('fixture');fail='/discover/search';
   await verify('discovery search','.ex-query-row',()=>page.getByRole('button',{name:'检索 arXiv',exact:true}).click());fail='';
   await moduleButton('引用图谱').click();await page.getByRole('button',{name:'更新引用图谱',exact:true}).waitFor();fail='/graph';
