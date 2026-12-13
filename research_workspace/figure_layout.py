@@ -37,6 +37,27 @@ def radar_layout(spec):
                 note_y=y+10,note_lines=note_lines,font_size=14)
 
 
+def _radar_layer_key(series, polygon, colors, top):
+    """Label the outermost vertex of each plane, separating foreshortened rows."""
+    anchors = [max(polygon(1, item["z"])) for item in series]
+    mid = (len(anchors) - 1) / 2
+    spacing = max(30, (anchors[0][1] - anchors[-1][1]) / (len(anchors) - 1))
+    center = (anchors[0][1] + anchors[-1][1]) / 2
+    center = max(top + 16 + mid * spacing, min(center, top + 424 - mid * spacing))
+    marks = []
+    for index, (x, y) in enumerate(anchors):
+        baseline = center + (mid - index) * spacing
+        label = f"L{index + 1}"
+        marks.extend([
+            f'<g fill="{colors[index]}" data-layer-key="{index}">',
+            f'<path d="M{x:.3f},{y:.3f} L870,{baseline:.3f} H892" fill="none" stroke="{colors[index]}" stroke-width="1.3"/>',
+            f'<rect x="892" y="{baseline - 12:.3f}" width="40" height="24" rx="6" fill="#fff" stroke="{colors[index]}"/>',
+            svg_text(label, 912, baseline + 5, [label], anchor='middle', role='layer-id'),
+            '</g>',
+        ])
+    return marks
+
+
 def render_radar_v2(spec,colors):
     layout=radar_layout(spec);geo=spec['radar'];series=spec['series'];top=layout['top']
     yaw=math.radians(geo['camera']['yaw_degrees']);elevation=math.radians(geo['camera']['elevation_degrees'])
@@ -54,6 +75,17 @@ def render_radar_v2(spec,colors):
          '<g font-family="Arial,Microsoft YaHei,sans-serif" fill="#1c303d">',
          svg_text(spec['title'],40,36,layout['title'],size=22,role='title'),
          svg_text('三维分层雷达图 · 半径0–1 · 高度为系列类别',40,layout['title_end']+30,['三维分层雷达图 · 半径0–1 · 高度为系列类别'],role='subtitle')]
+    # Style is stored with new charts. Older records keep their exact v2 SVG.
+    layered = spec.get("render_style") == "layers-v1"
+    if layered:
+        colors = ["#116082", "#a04d13", "#4058be", "#047065", "#814a99", "#ae384f"]
+        out.extend([
+            '<defs><linearGradient id="field" x2="0" y2="1">',
+            '<stop stop-color="#f8fbff"/><stop offset="1" stop-color="#eaf2fc"/>',
+            '</linearGradient></defs>',
+            f'<rect x="28" y="{top - 20}" width="1144" height="478" rx="16" fill="url(#field)" stroke="#dae5f1"/>',
+            '<g stroke-linejoin="round">',
+        ])
     sides={-1:[],1:[]}
     for i,a in enumerate(geo['axes']):
         ax,ay=screen(math.cos(a['angle_radians']),math.sin(a['angle_radians']),0)
@@ -68,14 +100,27 @@ def render_radar_v2(spec,colors):
             out.append(svg_text(f'A{i+1}',tx,baseline,[f'A{i+1}'],anchor='end' if side<0 else 'start',role='axis-id'))
     for si,s in enumerate(series):
         color=colors[si];z=s['z']
-        for radius in (.25,.5,.75,1):out.append(f'<polygon points="{points(polygon(radius,z))}" stroke="#dce4e9" fill="none" stroke-width=".8"/>')
+        if layered:
+            out.append(f'<g data-layer="{si}">')
+            out.append(f'<polygon points="{points(polygon(1, z))}" fill="#fff" fill-opacity=".12" stroke="#9eb5ca" stroke-width="1.2"/>')
+        for radius in (.25, .5, .75, 1):
+            if not layered or radius < 1:
+                grid = "#c6d6e4" if layered else "#dce4e9"
+                out.append(f'<polygon points="{points(polygon(radius,z))}" stroke="{grid}" fill="none" stroke-width=".8"/>')
         cx,cy=screen(0,0,z)
         for sx,sy in polygon(1,z):out.append(f'<path d="M{cx:.3f},{cy:.3f}L{sx:.3f},{sy:.3f}" stroke="#e2e8ed"/>')
         shape=[screen(p['x'],p['y'],p['z']) for p in s['points_3d']]
-        out.append(f'<polygon points="{points(shape)}" stroke="{color}" fill="{color}" fill-opacity=".15" stroke-width="2"/>')
+        weight = "2.6" if layered else "2"
+        out.append(f'<polygon points="{points(shape)}" stroke="{color}" fill="{color}" fill-opacity=".15" stroke-width="{weight}"/>')
+        marker = 'r="4.5" stroke="#fff" stroke-width="1.5"' if layered else 'r="3"'
         for ai,(sx,sy) in enumerate(shape):
             label=f'A{ai+1} {geo["axes"][ai]["label"]} / L{si+1} {s["name"]}: {s["original_values"][ai]:.17g} {s.get("unit","")}; radius={s["values"][ai]:.17g}'
-            out.append(f'<circle data-series-index="{si}" data-axis-index="{ai}" cx="{sx:.3f}" cy="{sy:.3f}" r="3" fill="{color}"><title>{html.escape(label)}</title></circle>')
+            out.append(f'<circle data-series-index="{si}" data-axis-index="{ai}" cx="{sx:.3f}" cy="{sy:.3f}" {marker} fill="{color}"><title>{html.escape(label)}</title></circle>')
+        if layered:
+            out.append('</g>')
+    if layered:
+        out.extend(_radar_layer_key(series, polygon, colors, top))
+        out.append('</g>')
     for cell in layout['axes']:out.append(svg_text(cell['text'],cell['x'],cell['y'],cell['lines'],role='axis-key'))
     for cell in layout['legend']:
         out.append(f'<rect x="{cell["x"]}" y="{cell["y"]-9}" width="16" height="5" fill="{colors[cell["index"]]}"/>')

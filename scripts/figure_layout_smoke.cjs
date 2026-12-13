@@ -77,6 +77,23 @@ async function main(){
    }
   }
   await widths(chartOutput.locator('.rs-chart-scroll'),'radar',1200);
+  const radarRegion = chartOutput.locator('.rs-chart-scroll');
+  const fit = chartOutput.getByRole('button', {name:'查看全图', exact:true});
+  const native = chartOutput.getByRole('button', {name:'原大居中', exact:true});
+  const dimensions = () => radarRegion.evaluate(el => ({
+    left:el.scrollLeft, total:el.scrollWidth, visible:el.clientWidth,
+  }));
+  const centered = ({left, total, visible}) => Math.abs(2 * left - total + visible) <= 2;
+  const originalUrl = await chartOutput.locator('.rs-chart-image').getAttribute('src');
+  await radarRegion.evaluate(el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  check('Radar remains centered after resizing to 390px', centered(await dimensions()));
+  await fit.click();
+  const fitted = await dimensions();
+  check('Fit entire radar in viewport', fitted.visible === fitted.total && await fit.getAttribute('aria-pressed') === 'true');
+  await native.click();
+  const restored = await dimensions();
+  check('Return to centered native radar', restored.total === 1200 && centered(restored));
+  check('Switching display size preserves the chart', originalUrl === await chartOutput.locator('.rs-chart-image').getAttribute('src'));
   const diagramCase=ready.cases.find(c=>c.id==='thirty-nodes');
   await page.getByRole('textbox',{name:'节点JSON数组 · 每项含id和label',exact:true}).fill(JSON.stringify(diagramCase.payload.nodes));
   await page.getByRole('textbox',{name:'连接JSON数组 · 每项含source和target',exact:true}).fill(JSON.stringify(diagramCase.payload.edges));

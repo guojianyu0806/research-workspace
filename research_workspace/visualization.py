@@ -281,6 +281,7 @@ class DataStudio:
             spec['radar'] = radar_geometry(spec['labels'], series, normalize=normalize, yaw=yaw, elevation=elevation)
             from .figure_layout import radar_layout
             spec['layout_version'] = 'radar-v2'
+            spec['render_style'] = 'layers-v1'
             layout = radar_layout(spec)
             spec['layout'] = {key:layout[key] for key in ('width','height','font_size')}
         else:
@@ -296,7 +297,7 @@ class DataStudio:
                 'caption':f'{spec["title"]}。横轴为{x}，保留CSV原行顺序，共{len(valid)}条有效记录。'+ '；'.join(descriptions)+'。该图未进行显著性检验，不表示因果关系。',
                 'template_version':'svg-chart-v2'}
         if kind == 'radar3d':
-            item['template_version'] = 'svg-radar3d-v2'
+            item['template_version'] = 'svg-radar3d-v2.1'
             item['transformations']['normalization_scope'] = spec['radar']['normalization']
             item['caption'] = (f'{spec["title"]}。{len(valid)}个指标映射为极角轴，半径为0至1，高度层对应{len(series)}个系列的类别顺序。'
                                + ('每个指标在所选系列间进行Min–Max归一化；常数指标半径设为0.5。' if normalize else '输入数值已在0至1之间，未归一化。')

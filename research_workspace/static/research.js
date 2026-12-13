@@ -1444,8 +1444,42 @@
     };
   }
 
+  // Switch the local preview only. Neither sizing nor recentering posts a
+  // camera change, recomputes any series, or changes the downloadable SVG.
+  function radarPreview(viewport, image, nativeWidth, preview) {
+    const tools = node("div", "rs-radar-preview");
+    tools.setAttribute("role", "group");
+    tools.setAttribute("aria-label", "雷达图预览比例");
+    const native = button("原大居中"), fit = button("查看全图");
+    tools.append(native, fit);
+    function update(fitted) {
+      preview.fitted = fitted;
+      native.setAttribute("aria-pressed", String(!fitted));
+      fit.setAttribute("aria-pressed", String(fitted));
+      image.style.width = fitted ? `min(100%, ${nativeWidth}px)` : `${nativeWidth}px`;
+      viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+      viewport.scrollTop = 0;
+    }
+    native.addEventListener("click", () => update(false));
+    fit.addEventListener("click", () => update(true));
+    image.addEventListener("load", () => {
+      if (viewport.isConnected) update(preview.fitted);
+    }, { once: true });
+    update(preview.fitted);
+    return tools;
+  }
+
   function mountData(container, options = {}) {
     const life = lifecycle(container, options);
+    const previewScale = { fitted: false };
+    const centerRadar = typeof ResizeObserver === "function" ? new ResizeObserver(items => {
+      for (const { target } of items) {
+        if (target.clientWidth && !previewScale.fitted) {
+          target.scrollLeft = (target.scrollWidth - target.clientWidth) / 2;
+        }
+      }
+    }) : null;
+    life.own(() => centerRadar?.disconnect());
     const state = { datasets: [], selected: null, generation: 0, chartUrl: null, diagramUrl: null, diagramSpecUrl: null, diagramScriptUrl: null, units: {}, chartPosting: false };
     const heading = node("header", "rs-heading");
     const text = node("div", ""); text.append(node("span", "rs-eyebrow", "DATA & FIGURES"), node("h2", "", "数据与图表"),
@@ -1581,6 +1615,8 @@
     function renderDataset(data) {
       chartForm.hidden = false; chartEmpty.hidden = true;
       if (state.selected?.id !== data.id) {
+        centerRadar?.disconnect();
+        previewScale.fitted = false;
         chartOutput.hidden = true;
         previewCard.querySelector(".rs-example-source")?.remove();
         if (state.chartUrl) { life.revoke(state.chartUrl); state.chartUrl = null; }
@@ -1625,6 +1661,7 @@
           chartForm.hidden = true; chartEmpty.hidden = false;
           preview.replaceChildren(node("p", "rs-empty", "导入CSV后，可在这里检查字段、缺失值和原始记录。"));
           datasetInfo.textContent = ""; columnsInfo.replaceChildren(); x.replaceChildren(); yChoices.replaceChildren(); unitsArea.replaceChildren();
+          centerRadar?.disconnect();
           chartOutput.hidden = true; chartOutput.replaceChildren();
           if (state.chartUrl) { life.revoke(state.chartUrl); state.chartUrl = null; }
         }
@@ -1661,7 +1698,9 @@
         if (state.selected?.id !== datasetId) { life.revoke(imageUrl); life.show("数据集已切换，本次结果未替换当前视图。"); return false; }
         if (state.chartUrl) life.revoke(state.chartUrl); state.chartUrl = imageUrl;
         const image = node("img", "rs-chart-image"); image.src = imageUrl; image.alt = chart.spec.title || "CSV数据图表";
-        image.style.width = `${chart.spec.layout?.width || (chart.spec.kind === "radar3d" ? 1280 : 1000)}px`;
+        const isRadar = chart.spec.kind === "radar3d";
+        const nativeWidth = chart.spec.layout?.width || (isRadar ? 1280 : 1000);
+        image.style.width = `${nativeWidth}px`;
         const viewport = node("div", "rs-chart-scroll"); viewport.tabIndex = 0;
         viewport.setAttribute("role", "region"); viewport.setAttribute("aria-label", "图表预览，可横向和纵向滚动");
         viewport.append(image);
@@ -1687,10 +1726,17 @@
         const dropped = chart.transformations?.dropped_csv_rows || [];
         const outputNodes = [
           node("h3", "rs-card-title", chart.spec.title),
-          node("p", "rs-muted rs-small", "图表按可读字号显示，可在图内横向或纵向滚动。完整标签、原值和绘图值可在下方数据表核对。"),
-          viewport,
+          node("p", "rs-muted rs-small", isRadar
+            ? "层号与图例中的系列对应，高度只表示类别。全图适合查看整体形状，原大视图可滚动核对标签和数据。"
+            : "图表按可读字号显示，可在图内横向或纵向滚动。完整标签、原值和绘图值可在下方数据表核对。"),
         ];
-        if (chart.spec.kind === "radar3d") {
+        centerRadar?.disconnect();
+        if (isRadar) {
+          outputNodes.push(radarPreview(viewport, image, nativeWidth, previewScale));
+          centerRadar?.observe(viewport);
+        }
+        outputNodes.push(viewport);
+        if (isRadar) {
           const camYaw = Number(chart.spec.radar?.camera?.yaw_degrees ?? payload.yaw);
           const camElevation = Number(chart.spec.radar?.camera?.elevation_degrees ?? payload.elevation);
           const formatDeg = (angle) => Number.isFinite(angle) ? String(Math.round(angle * 100) / 100) : "—";

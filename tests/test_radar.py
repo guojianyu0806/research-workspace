@@ -1,3 +1,4 @@
+import hashlib
 import math
 import xml.etree.ElementTree as ET
 
@@ -29,6 +30,34 @@ def test_radar_has_actual_three_dimensional_geometry_and_rotatable_projection(tm
     assert render_chart(rotated['spec']) != svg
     assert rotated['spec']['series'] == spec['series']
     assert studio.get_chart(first['id']) == first  # each camera view is independently retained
+
+
+@pytest.mark.parametrize("elevation", [15, 30, 75])
+def test_radar_layer_keys_track_series_and_do_not_overlap(tmp_path, elevation):
+    studio, dataset = studio_data(tmp_path, b'metric,A,B,C,D,E,F\nx,0,.2,.3,.5,.6,.7\ny,.1,.2,.3,.5,.6,.8\nz,.4,.4,.4,.4,.4,.4')
+    chart = studio.create_chart(dataset, kind="radar3d", x="metric", y=list("ABCDEF"), elevation=elevation)
+    assert chart["spec"]["render_style"] == "layers-v1"
+    root = ET.fromstring(render_chart(chart["spec"]))
+    keys = root.findall(".//{*}g[@data-layer-key]")
+    assert len(keys) == 6
+    labels = [k.find("{*}text") for k in keys]
+    assert [t.find("{*}tspan").text for t in labels] == [f"L{i}" for i in range(1, 7)]
+    heights = [float(t.get("y")) for t in labels]
+    assert all(a - b >= 29.99 for a, b in zip(heights, heights[1:]))
+    for i, key in enumerate(keys):
+        markers = root.findall(f".//{{*}}circle[@data-series-index='{i}']")
+        assert len(markers) == 3 and all(marker.get("fill") == key.get("fill") for marker in markers)
+
+
+def test_existing_radar_v2_keeps_original_rendering(tmp_path):
+    studio, dataset = studio_data(tmp_path, b"metric,A,B\nx,.4,.7\ny,.5,.8\nz,.6,.9")
+    spec = studio.create_chart(dataset, kind="radar3d", x="metric", y=["A", "B"],
+                               title="Legacy", yaw=35, elevation=30)["spec"]
+    spec.pop("render_style")
+    # SVG from the pre-style renderer at 064a468, including projection and legend.
+    assert hashlib.sha256(render_chart(spec).encode()).hexdigest() == (
+        "8a0edf5a30d192090ef4781925d5a115b8f2cfce4da638a4b0c996a85d218aa8"
+    )
 
 
 def test_axis_normalization_preserves_original_values_and_constant_axes(tmp_path):
