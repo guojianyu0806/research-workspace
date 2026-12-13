@@ -54,7 +54,14 @@ function responseFor(url,method){
   if(p==='/api/health')return {status:'ok',worker_running:true};
   if(p==='/api/account')return {user:accountMode?{mode:'account',name:'LongAccount_ABCDEFGHIJKLMNOPQRSTUVWXYZ12'}:{mode:'local'}};
   if(p==='/api/model')return {configured:false,defaultModel:'deepseek-flash'};
-  if(p==='/api/documents')return {documents:filled?docs:[]};
+  if(p==='/api/documents'){
+    if(filled&&!jobsPresent){
+      // Enough mixed-length labels to exercise scrolling even in the three-column form.
+      const choices=Array.from({length:9},(_,i)=>({...docs[i%docs.length],id:'choice-'+i}));
+      return {documents:choices};
+    }
+    return {documents:filled?docs:[]};
+  }
   if(/^\/api\/documents\/[^/]+$/.test(p))return {document:docs.find(doc=>p.endsWith(doc.id))||docs[0]};
   if(p.endsWith('/versions'))return {family:{documents:docs.slice(0,2),current_document_id:docs[0].id},candidates:[{document:docs[2],reason:'same_arxiv_id',body_similarity:.82}]};
   if(p.endsWith('/structure'))return {headings:[{title:'1 Introduction · '+longTitle,level:1,evidence},{title:'2 Methods',level:1,evidence}],references:[reference],citations:[{id:'citation-0',marker:'[1]',reference_ids:[reference.id],evidence}]};
@@ -207,6 +214,16 @@ async function shellAudit(page,ready,module){
     if(primary){
       const box=await page.locator(primary).boundingBox();
       behaviorCheck(name+'-primary-in-view',Boolean(box)&&box.y>=metrics.content.y-1&&box.y+box.height<=metrics.viewport.height+1,{primary,box});
+    }
+    if(filled&&(name.endsWith('-manage')||name.endsWith('-data'))){
+      const selector=name.endsWith('-manage')?'.rm-document-bar select':'.rs-dataset-bar select';
+      const field=await page.locator(selector).evaluate(el=>{
+        const css=getComputedStyle(el),box=el.getBoundingClientRect();
+        const arrow=getComputedStyle(el.parentElement,'::after');
+        return {height:box.height,padding:parseFloat(css.paddingRight),overflow:css.textOverflow,
+          hasArrow:css.appearance==='auto'||(arrow.content!=='none'&&arrow.pointerEvents==='none')};
+      });
+      behaviorCheck(name+'-single-line-switcher',near(field.height,44)&&field.padding>=32&&field.overflow==='ellipsis'&&field.hasArrow,field);
     }
     const noOverflow=metrics.documentWidth<=metrics.viewport.width+1&&metrics.bodyWidth<=metrics.viewport.width+1&&metrics.bodyScrollTop===0;
     behaviorCheck(name+'-frame-within-viewport',noOverflow&&controlsFit,{documentWidth:metrics.documentWidth,bodyWidth:metrics.bodyWidth,bodyScrollTop:metrics.bodyScrollTop,viewport:metrics.viewport,headerControls:metrics.headerControls});
@@ -365,6 +382,21 @@ async function main(){
         if(!live){await page.locator('#accountButton').click();await page.locator('#accountDialog[open]').waitFor();await audit(page,prefix+'-account-dialog');await page.locator('#closeAccount').click();await page.locator('#modelSettingsButton').click();await page.locator('.ms-dialog[open]').waitFor();await audit(page,prefix+'-model-dialog');await page.getByRole('button',{name:'关闭模型设置并清空密钥输入'}).click();}
       }
       if(!live){filled=true;jobsPresent=false;await ready();await module('research');await audit(page,size.width+'-documents-without-jobs-research');behaviorCheck(size.width+'-documents-without-jobs-hides-result',!await page.locator('.rs-task-detail').isVisible());
+        if(size.width>=1024){
+          const rows=await page.locator('.rs-document-choices').evaluate(list=>{
+            // The border is outside the scrollport. A third row starting exactly at
+            // the inner bottom edge has no visible pixels.
+            const top=list.getBoundingClientRect().top+list.clientTop,bottom=top+list.clientHeight;
+            const cards=[...list.querySelectorAll('.rs-document-choice')].map(el=>({
+              card:el.getBoundingClientRect(),metadata:el.querySelector('small').getBoundingClientRect(),
+            }));
+            const visible=cards.filter(({card})=>card.top<bottom&&card.bottom>top);
+            const complete=visible.every(({card,metadata})=>card.top>=top&&card.bottom<=bottom&&
+              metadata.height>0&&metadata.top>=card.top&&metadata.bottom<=card.bottom);
+            return {count:new Set(visible.map(({card})=>card.top)).size,complete,top,bottom};
+          });
+          behaviorCheck(size.width+'-two-complete-choice-rows',rows.count===2&&rows.complete,rows);
+        }
         const filter=page.getByRole('searchbox',{name:'筛选参考文献'});
         const first=page.locator('.rs-document-choice input:not(:disabled)').first();
         await first.check();

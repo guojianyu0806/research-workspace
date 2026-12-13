@@ -37,6 +37,18 @@ async function main(){
   const target=page.locator(selector).first(), before=await measure(target);
   await action();await visibleToast().waitFor();
   check(label+' uses floating feedback',await visibleToast().evaluate(el=>getComputedStyle(el.parentElement).position==='fixed'));
+  if(!await visibleToast().evaluate(el=>Boolean(el.closest('dialog')))){
+   const geometry=await visibleToast().evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const targets=document.querySelectorAll('.app-header,#moduleRoot header button,#moduleRoot header select,#moduleRoot header summary');
+    const overlaps=[...targets].filter(target=>{
+     const b=target.getBoundingClientRect();
+     return b.width&&b.height&&rect.left<b.right&&rect.right>b.left&&rect.top<b.bottom&&rect.bottom>b.top;
+    });
+    return {overlaps:overlaps.map(target=>target.className),inside:rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight};
+   });
+   check(label+' leaves navigation and page actions clear',geometry.inside&&!geometry.overlaps.length,geometry);
+  }
   check(label+' does not shift form or controls',JSON.stringify(before)===JSON.stringify(await measure(target)));
   check(label+' leaves legacy notice anchors hidden',await page.locator('.rm-notice:visible,.rs-notice:visible,.ex-notice:visible,.examples-notice:visible,.rb-feedback:visible,#accountStatus:visible').count()===0);
   await visibleToast().getByRole('button',{name:'关闭提示'}).click();
@@ -68,7 +80,11 @@ async function main(){
   await moduleButton('引用图谱').click();await page.getByRole('button',{name:'更新引用图谱',exact:true}).waitFor();fail='/graph';
   await verify('citation graph','.ex-heading',()=>page.getByRole('button',{name:'更新引用图谱',exact:true}).click());fail='';
   await moduleButton('数据与图表').click();await page.getByRole('button',{name:'刷新数据集',exact:true}).waitFor();fail='/datasets';
-  await verify('dataset refresh','.rs-heading',()=>page.getByRole('button',{name:'刷新数据集',exact:true}).click());fail='';
+  for(const [width,height] of [[1440,900],[1100,820],[390,844]]){
+   await page.setViewportSize({width,height});
+   await verify('dataset refresh '+width,'.rs-heading',()=>page.getByRole('button',{name:'刷新数据集',exact:true}).click());
+  }
+  await page.setViewportSize({width:1440,height:800});fail='';
   // Feedback owned by a view is removed on navigation, not shown on the next page.
   fail='/datasets';await page.getByRole('button',{name:'刷新数据集',exact:true}).click();await visibleToast().waitFor();fail='';
   await moduleButton('原文阅读').click();check('leaving a module clears its toast',await notices.count()===0);

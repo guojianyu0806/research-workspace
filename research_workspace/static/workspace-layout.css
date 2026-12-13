@@ -38,6 +38,24 @@
   .app-header .header-actions .icon { display: none; }
 }
 
+/* Only workspace notices follow the masthead. Dialogs keep their own top layer. */
+body > .notice-stack {
+  top: auto;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: min(560px, calc(100% - 24px));
+  max-height: 45dvh;
+}
+@media (min-width: 1280px) {
+  .app-header { anchor-name: --masthead; }
+  /* Reader and management have controls across the full width below the header. */
+  body:has(#moduleRoot:not([hidden]) > :is(.rs-shell,.ex-shell)) > .notice-stack {
+    top: 74px;
+    top: calc(anchor(--masthead bottom, 64px) + 10px);
+    bottom: auto;
+  }
+}
+
 #moduleRoot > :is(.rm-shell,.rs-shell,.ex-shell) {
   --panel-gap: clamp(12px, 1.35vw, 22px);
   padding-block: 16px 24px;
@@ -67,6 +85,36 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The disclosure arrow belongs to the field, independent of the selected text. */
+#moduleRoot .rm-document-bar > .rm-field,
+#moduleRoot .rs-dataset-bar > .rs-field { position: relative; }
+#moduleRoot :is(.rm-document-bar,.rs-dataset-bar) select {
+  appearance: none;
+  box-sizing: border-box;
+  height: 44px;
+  padding-block: 0;
+  padding-inline-end: 38px;
+  line-height: 24px;
+  overflow-wrap: normal;
+}
+#moduleRoot .rm-document-bar > .rm-field::after,
+#moduleRoot .rs-dataset-bar > .rs-field::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  right: 16px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border: solid #465674;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+@media (forced-colors: active) {
+  #moduleRoot :is(.rm-document-bar,.rs-dataset-bar) select { appearance: auto; padding-inline-end: 8px; }
+  #moduleRoot .rm-document-bar > .rm-field::after,
+  #moduleRoot .rs-dataset-bar > .rs-field::after { content: none; }
 }
 #moduleRoot :is(.rm-field,.rs-field,.ex-field) { min-width: 0; }
 #moduleRoot :is(.rm-card,.rs-card,.ex-card) { box-shadow: 0 3px 12px #243a6808; }
@@ -213,6 +261,32 @@
 #moduleRoot .rs-document-choice .rs-document-title { line-height: 1.45; }
 #moduleRoot .rs-document-choices > p { grid-column: 1 / -1; padding: 10px; margin: 0; }
 #moduleRoot .rs-history > p:only-child { margin: 0; padding: 10px 0; line-height: 1.8; }
+/* Size the scrollport for two complete rows, including the gap, padding and borders. */
+@media (min-width: 830px) {
+  #moduleRoot .rs-task-layout:not(.rs-has-task) .rs-document-choices {
+    --title-lines: 2;
+    --row-height: calc(var(--title-lines) * 22px + 20px + 2px + 12px);
+    grid-auto-rows: var(--row-height);
+    max-height: calc(2 * var(--row-height) + 6px + 12px + 2px);
+    scroll-padding-block: 6px;
+    scroll-snap-type: y proximity;
+  }
+  #moduleRoot .rs-task-layout:not(.rs-has-task) .rs-document-choice {
+    padding-block: 6px;
+    scroll-snap-align: start;
+  }
+  #moduleRoot .rs-task-layout:not(.rs-has-task) .rs-document-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--title-lines);
+    overflow: hidden;
+    line-height: 22px;
+  }
+  #moduleRoot .rs-task-layout:not(.rs-has-task) .rs-document-choice small { line-height: 20px; }
+}
+@media (min-width: 1280px) and (min-height: 820px) {
+  #moduleRoot .rs-task-layout:not(.rs-has-task) .rs-document-choices { --title-lines: 3; }
+}
 @media (max-width: 829px) {
   #moduleRoot .rs-task-layout:not(.rs-has-task) .rs-task-sidebar { grid-template-columns: minmax(0,1fr); }
   #moduleRoot .rs-shell .rs-heading .rs-model-status { order: 3; flex: 1 1 100%; }
