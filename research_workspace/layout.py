@@ -17,7 +17,7 @@ import pymupdf
 from .library import Library, LibraryError, MUPDF_LOCK
 
 
-LAYOUT_VERSION = 'local-layout-v15-verified-phi'
+LAYOUT_VERSION = 'local-layout-v16-horizontal-trial'
 _AFFILIATION = re.compile(r'\b(?:university|institute|department|laboratory|college|school|research center)\b|大学|学院|研究所|实验室',re.I)
 _SECTION = re.compile(r'^(?:\d+(?:\.\d+){0,3}\.?\s+\S|abstract\b|introduction\b|conclusions?\b|references\b|摘要|结论|参考文献)',re.I)
 _APPENDIX = re.compile(r'^(?:appendi(?:x|ces)(?:\s|:|$)|附录)',re.I)
@@ -178,6 +178,40 @@ class LayoutService:
                 notes.append('当前页表格检测未成功，未输出猜测的单元格。')
             finally:
                 source.set_rotation(rotation)
+
+            if regions and not truncated:
+                from .horizontal_tables import candidates as horizontal_candidates
+                try:
+                    source.set_rotation(0)
+                    for raw, original_headers, rows in horizontal_candidates(source):
+                        box = bbox(raw)
+                        if not box or any(t['row_count'] > 1 and
+                                (_coverage(box,t['bbox']) > .5 or _coverage(t['bbox'],box) > .5)
+                                for t in tables if t['bbox']):
+                            continue
+                        cells = []
+                        for r, row in enumerate(rows):
+                            for c, (value, bounds, words) in enumerate(row):
+                                rect = bbox(bounds)
+                                cells.append({'row':r, 'column':c, 'text':value, 'bbox':rect,
+                                    'word_boxes':[bbox(w) for w in words], 'status':'candidate',
+                                    'evidence':anchor(value, rect, 'table_cell')})
+                        if any(not cell['bbox'] for cell in cells):
+                            continue
+                        text = '\n'.join(' | '.join(value for value, _, _ in row) for row in rows)
+                        tables.append({'id':f'table-{len(tables)+1}', 'bbox':box,
+                            'row_count':len(rows), 'column_count':len(rows[0]), 'cells':cells,
+                            'text':text, 'text_method':'candidate_cells_joined_by_row',
+                            'evidence':anchor(text, box, 'table_region'),
+                            'header_lines':original_headers,
+                            'method':'native_horizontal_rules', 'needs_review':True})
+                        # Candidates are supplementary. Do not mask existing math
+                        # or change the original page reading order on their basis.
+                        notes.append('横线表格按字形坐标重建，复合值、跨行分组与列标题需核对原文。')
+                except (RuntimeError, ValueError, OverflowError):
+                    notes.append('当前页横线表格未能解析，保留原有检测结果。')
+                finally:
+                    source.set_rotation(rotation)
 
             scan_audit={'status':'not_needed'}
             images=source.get_image_info(hashes=False,xrefs=False)
