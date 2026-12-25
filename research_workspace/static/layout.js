@@ -96,7 +96,40 @@
       }
       for (const [index, table] of (data.tables || []).entries()) {
         const section = element("section", "rm-text-block");
-        section.append(element("h4", "", `表格区域 ${index + 1} · ${table.row_count} 行 × ${table.column_count} 列`), evidenceControl(table.evidence, "定位表格区域 →"));
+        const tableActions = element("div", "rm-actions");
+        tableActions.append(evidenceControl(table.evidence, "定位表格区域 →"));
+        const hasNumericCell = (table.cells || []).some(cell => cell.row > 0 && /^[+-]?\d+(?:\.\d+)?$/.test(String(cell.text || "").trim()));
+        if (table.row_count >= 2 && table.column_count >= 2 && hasNumericCell && typeof options.onOpenDataset === "function") {
+          const importBtn = button("导入数据与图表 →", async () => {
+            if (!alive) return;
+            importBtn.disabled = true;
+            importBtn.textContent = "正在导入表格…";
+            try {
+              const imported = await options.api("/api/datasets/from-layout-table", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  document_id: data.document_id,
+                  run_id: data.run_id || null,
+                  page: data.page,
+                  table_id: table.id,
+                }),
+              });
+              if (!alive) return;
+              show("表格已导入数据集，正在跳转「数据与图表」生成预览。");
+              await options.onOpenDataset(imported);
+            } catch (error) {
+              show(error.message || "该表格暂无法直接转为数值数据集。", true);
+            } finally {
+              if (alive) {
+                importBtn.disabled = false;
+                importBtn.textContent = "导入数据与图表 →";
+              }
+            }
+          }, "rm-small-button rm-primary");
+          tableActions.append(importBtn);
+        }
+        section.append(element("h4", "", `表格区域 ${index + 1} · ${table.row_count} 行 × ${table.column_count} 列`), tableActions);
         if (table.text_method === 'ocr_cells_joined_by_row') section.append(element('p','rm-warning','扫描表格 · 本地OCR候选，尚未人工确认数值；空白可能是未识别。'));
         if (table.truncated_cells) section.append(element('p','rm-warning','已达到本页200个单元格的OCR上限，其余格保留为未处理。'));
         const scroll = element("div", "rs-table-scroll");

@@ -544,7 +544,7 @@ def test_app_js_search_alias_note_uses_safe_text_node_rendering():
 
 
 @pytest.mark.skipif(not NODE, reason="node executable not available")
-@pytest.mark.parametrize("filename", ["graph-3d.js", "explore.js", "research.js", "examples.js", "app.js"])
+@pytest.mark.parametrize("filename", ["graph-3d.js", "explore.js", "research.js", "examples.js", "app.js", "layout.js", "manage.js", "shell.js"])
 def test_frontend_scripts_pass_node_syntax_check(filename):
     result = subprocess.run([NODE, "--check", str(STATIC / filename)], **SUBPROCESS_KWARGS)
     assert result.returncode == 0, result.stderr
@@ -1107,4 +1107,16 @@ def test_research_js_guardrail_overview_safe_dom_and_css_tokens():
     assert "renderGuardrailOverview(job, output, sources)" in source
     for token in (".rs-guardrail-bar", ".rs-guardrail-stages", ".rs-guardrail-timeline", ".rs-timeline-item"):
         assert token in css
+
+
+def test_layout_table_to_data_studio_provenance_wiring():
+    layout_js = (STATIC / "layout.js").read_text(encoding="utf-8")
+    research_js = (STATIC / "research.js").read_text(encoding="utf-8")
+    shell_js = (STATIC / "shell.js").read_text(encoding="utf-8")
+    css = (STATIC / "national-research.css").read_text(encoding="utf-8")
+    assert "/api/datasets/from-layout-table" in layout_js
+    assert "onOpenDataset" in layout_js and "onOpenDataset" in shell_js
+    assert "createProvenanceCard" in research_js
+    assert "rs-table-provenance" in research_js and ".rs-table-provenance" in css
+
 

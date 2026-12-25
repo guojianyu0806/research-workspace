@@ -173,7 +173,7 @@
     function mountExtension(key) {
       if (!selectedDocument || extensions[key]) return;
       const module = key === "layout" ? window.ResearchLayout : key === "references" ? window.ResearchReferences : key === "dedup" ? window.ResearchDedup : null;
-      if (module) extensions[key] = module.mount(panes[key], { api, document: selectedDocument, onEvidence, refreshLibrary });
+      if (module) extensions[key] = module.mount(panes[key], { api, document: selectedDocument, onEvidence, onOpenDataset: options.onOpenDataset, refreshLibrary });
     }
     tabs.addEventListener("keydown", (event) => {
       const names = Object.keys(tabButtons);

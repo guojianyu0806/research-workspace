@@ -164,7 +164,7 @@ class DataStudio:
                   id TEXT PRIMARY KEY,dataset_id TEXT,created_at TEXT,payload TEXT);
             ''')
 
-    def import_csv(self, content: bytes, filename: str) -> dict:
+    def import_csv(self, content: bytes, filename: str, *, source_evidence: dict | None = None) -> dict:
         if not content or len(content) > 5*1024*1024:
             raise ValueError('CSV必须非空且不超过5 MiB。')
         encoding = 'utf-8-sig'
@@ -213,9 +213,91 @@ class DataStudio:
         item = {'id': dataset_id, 'filename': Path(filename.replace('\\','/')).name[:255],
                 'sha256': hashlib.sha256(content).hexdigest(), 'created_at': _now(),
                 'encoding': encoding, 'headers': headers, 'columns': columns, 'row_count':len(rows), 'rows':rows}
+        if source_evidence is not None:
+            item['source_evidence'] = source_evidence
         with self.library._connection() as db:
             db.execute('INSERT INTO datasets VALUES(?,?,?,?,?)', (dataset_id, item['filename'],item['sha256'],item['created_at'],json.dumps(item,ensure_ascii=False)))
         return self.get_dataset(dataset_id)
+
+    def import_layout_table(self, document_id: str, page: int, table_id: str, *, run_id: str | None = None) -> dict:
+        """Convert a server-verified PDF layout table into a traceable CSV dataset."""
+        from .layout import LayoutService
+        analysis = LayoutService(self.library).analyze_page(document_id, page, run_id=run_id)
+        table = next((item for item in analysis.get('tables', []) if item.get('id') == table_id), None)
+        if table is None:
+            raise ValueError('未在该页版面分析结果中找到指定表格，请重新分析后重试。')
+        row_count = int(table.get('row_count') or 0)
+        col_count = int(table.get('column_count') or 0)
+        if row_count < 2 or col_count < 2 or col_count > 60:
+            raise ValueError('该表格行列数不足或超出 60 列限制，无法直接导入绘图。')
+        grid = [['' for _ in range(col_count)] for _ in range(row_count)]
+        for cell in table.get('cells') or []:
+            r, c = cell.get('row'), cell.get('column')
+            if isinstance(r, int) and isinstance(c, int) and 0 <= r < row_count and 0 <= c < col_count:
+                raw_text = cell.get('text')
+                cleaned = ' '.join(str(raw_text).split()) if raw_text is not None else ''
+                cleaned = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]', '', cleaned)
+                grid[r][c] = cleaned
+        seen_headers: dict[str, int] = {}
+        headers: list[str] = []
+        for idx, raw_head in enumerate(grid[0]):
+            base = (raw_head or f'列{idx + 1}')[:90].strip() or f'列{idx + 1}'
+            count = seen_headers.get(base, 0) + 1
+            seen_headers[base] = count
+            headers.append(base if count == 1 else f'{base} ({count})')
+        dash_only = re.compile(r'^[-–—−]+$')
+        data_rows: list[list[str]] = []
+        for row in grid[1:]:
+            normalized = ['' if dash_only.fullmatch(val) else val for val in row]
+            if any(normalized):
+                data_rows.append(normalized)
+        if not data_rows:
+            raise ValueError('该表格缺少有效数据行，无法导入绘图。')
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator='\n')
+        writer.writerow(headers)
+        writer.writerows(data_rows)
+        doc = self.library.get_document(document_id)
+        doc_title = (doc.get('title') or doc.get('filename') or document_id).strip()
+        safe_stem = re.sub(r'[\\/:*?"<>|]+', '_', doc_title)[:48].strip(' ._') or 'paper'
+        filename = f'{safe_stem}_p{page}_{table_id}.csv'
+        ev = table.get('evidence') if isinstance(table.get('evidence'), dict) else {}
+        source_evidence = {
+            'document_id': analysis['document_id'],
+            'document_title': doc_title,
+            'filename': doc.get('filename') or '',
+            'run_id': analysis['run_id'],
+            'page': analysis['page'],
+            'bbox': ev.get('bbox') or table.get('bbox'),
+            'block_id': ev.get('block_id'),
+            'table_id': table_id,
+            'table_method': table.get('method') or 'layout_table',
+            'row_count': len(data_rows),
+            'column_count': len(headers),
+            'text': (table.get('text') or '')[:400],
+        }
+        dataset = self.import_csv(buf.getvalue().encode('utf-8'), filename, source_evidence=source_evidence)
+        numeric_cols = [col['name'] for col in dataset['columns'] if col['numeric_count'] > 0]
+        if not numeric_cols:
+            with self.library._connection() as db:
+                db.execute('DELETE FROM datasets WHERE id=?', (dataset['id'],))
+            raise ValueError('该表格未检出可直接绘图的纯数值列（例如仅含复合值或文本），请先核对原页表格。')
+        x_col = next((col['name'] for col in dataset['columns'] if col['type'] != 'number'), headers[0])
+        y_cols = [name for name in numeric_cols if name != x_col][:6] or numeric_cols[:6]
+        col_map = {col['name']: col for col in dataset['columns']}
+        has_missing_y = any(col_map[name]['numeric_count'] < dataset['row_count'] for name in y_cols)
+        chart_title = f'{doc_title[:60]} · 第{page}页 {table_id}'
+        return {
+            'dataset': dataset,
+            'suggested_chart': {
+                'kind': 'bar',
+                'x': x_col,
+                'y': y_cols,
+                'missing': 'drop' if has_missing_y else 'reject',
+                'normalize': False,
+                'title': chart_title[:150],
+            },
+        }
 
     def get_dataset(self, dataset_id, *, all_rows=False):
         with self.library._connection() as db:
@@ -306,6 +388,8 @@ class DataStudio:
             description=describe_series(spec['labels'],series,kind)
             if description:item['caption']+='按图中绘图数值描述：'+description+'。顺序或类别关系不自动构成时间趋势。'
         item['caption_version']='descriptive-v2'
+        if isinstance(data.get('source_evidence'), dict):
+            item['source_evidence'] = data['source_evidence']
         with self.library._connection() as db:
             db.execute('INSERT INTO charts VALUES(?,?,?,?)',(item['id'],dataset_id,item['created_at'],json.dumps(item,ensure_ascii=False,allow_nan=False)))
         return item

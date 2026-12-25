@@ -120,6 +120,13 @@ class ChartInput(StrictInput):
     elevation: float = Field(default=30,ge=15,le=75,allow_inf_nan=False)
 
 
+class LayoutTableImportInput(StrictInput):
+    document_id: str = Field(min_length=1,max_length=100)
+    page: int = Field(ge=1)
+    table_id: str = Field(min_length=1,max_length=80)
+    run_id: str | None = Field(default=None,max_length=100)
+
+
 class DiagramInput(StrictInput):
     nodes: list[dict] = Field(min_length=1,max_length=30)
     edges: list[dict] = Field(default_factory=list,max_length=100)
@@ -655,6 +662,10 @@ def build_router():
             return {'dataset':DataStudio(library).import_csv(content,file.filename or 'data.csv')}
         finally:
             await file.close()
+
+    @router.post('/datasets/from-layout-table',status_code=201)
+    def import_layout_table(body:LayoutTableImportInput,library:Library=Depends(library_for)):
+        return DataStudio(library).import_layout_table(body.document_id,body.page,body.table_id,run_id=body.run_id)
 
     @router.get('/datasets/{dataset_id}')
     def dataset(dataset_id:str,library:Library=Depends(library_for)):

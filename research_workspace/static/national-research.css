@@ -738,6 +738,43 @@
   background: var(--nr-paper);
 }
 
+.rs-shell .rs-table-provenance {
+  margin: 10px 0 4px;
+  padding: 10px 13px;
+  border: 1px solid var(--nr-evidence-line);
+  border-inline-start: 3.5px solid var(--nr-evidence);
+  border-radius: 10px;
+  background: var(--nr-evidence-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.rs-shell .rs-table-provenance-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rs-shell .rs-table-provenance-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--nr-evidence-strong);
+  border: 1px solid var(--nr-evidence-line);
+}
+
+.rs-shell .rs-table-provenance-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nr-ink);
+}
+
 /* ==========================================================================
    5. 390px 窄屏、触控与减少动态效果
    ========================================================================== */

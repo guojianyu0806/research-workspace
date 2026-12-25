@@ -1950,6 +1950,25 @@
     const diagramOutput = node("div", "rs-image-output"); diagramForm.append(diagramFields, makeDiagram, diagramOutput); life.shell.append(diagramForm);
 
     function selectedY() { return [...yChoices.querySelectorAll('input[type="checkbox"]:checked')].map((item) => item.value); }
+    function createProvenanceCard(evidence) {
+      if (!evidence || typeof evidence !== "object" || !evidence.document_id || !evidence.page) return null;
+      const box = node("div", "rs-table-provenance");
+      const titleText = evidence.document_title || evidence.filename || "原论文";
+      const methodNote = evidence.table_method === "native_horizontal_rules" ? "横线数值表解析" : "版面表格提取";
+      const metaLine = node("div", "rs-table-provenance-meta");
+      metaLine.append(
+        node("span", "rs-table-provenance-badge", `原表溯源 · ${methodNote}`),
+        node("span", "rs-table-provenance-text", `《${titleText}》第 ${evidence.page} 页 · ${evidence.table_id || "表格"}`),
+      );
+      const jump = button(`核对原论文第 ${evidence.page} 页表格 →`);
+      jump.className = "rs-citation";
+      jump.disabled = typeof options.onEvidence !== "function";
+      jump.addEventListener("click", () => {
+        Promise.resolve().then(() => options.onEvidence?.(evidence)).catch(err => life.show(err.message || "无法打开原论文表格位置。", true));
+      });
+      box.append(metaLine, jump);
+      return box;
+    }
     function renderUnits() {
       unitsArea.replaceChildren();
       for (const name of selectedY()) {
@@ -1966,12 +1985,16 @@
         rawData.open = false;
         chartOutput.hidden = true;
         previewCard.querySelector(".rs-example-source")?.remove();
+        previewCard.querySelector(".rs-table-provenance")?.remove();
         if (state.chartUrl) { life.revoke(state.chartUrl); state.chartUrl = null; }
       }
       state.selected = data; state.units = {}; create.disabled = false;
       previewTitle.textContent = data.filename || "数据预览";
       previewTitle.title = previewTitle.textContent;
       dataSelect.title = dataSelect.selectedOptions[0]?.textContent || "";
+      previewCard.querySelector(".rs-table-provenance")?.remove();
+      const tableSource = createProvenanceCard(data.source_evidence);
+      if (tableSource) previewCard.append(tableSource);
       coverageTitle.textContent = `各字段包含数值的行数 · 共 ${data.row_count} 行`;
       coverage.replaceChildren();
       const previewRows = Array.isArray(data.rows) ? data.rows : [];
@@ -2092,6 +2115,8 @@
         outputHeading.append(node("h3", "rs-card-title", chart.spec.title),
           chartPreview(viewport, image, nativeWidth, previewScale, isRadar));
         const outputNodes = [outputHeading, viewport];
+        const chartProvenance = createProvenanceCard(chart.source_evidence || state.selected?.source_evidence);
+        if (chartProvenance) outputNodes.splice(1, 0, chartProvenance);
         centerPreview?.disconnect();
         centerPreview?.observe(viewport);
         if (isRadar) {
@@ -2181,8 +2206,32 @@
       life.show("真实示例数据与图表设置已加载。");
       if (example.generate) { await generateChart(true); if (life.alive) chartOutput.scrollIntoView({block: "start", behavior: "auto"}); }
     }
-    const ready = refresh();
-    return { ready, refresh, prepareExample, destroy: () => life.destroy() };
+    const ready = (async () => {
+      await refresh(options.initialDatasetId || null);
+      if (!life.alive || !options.initialDatasetId || state.selected?.id !== options.initialDatasetId) return;
+      const spec = options.suggestedChart;
+      if (!spec || typeof spec !== "object") return;
+      const headers = state.selected.headers || [];
+      if (["line", "bar", "radar3d"].includes(spec.kind)) {
+        chartKind.value = spec.kind;
+        chartKind.dispatchEvent(new Event("change"));
+      }
+      if (spec.x && headers.includes(spec.x)) x.value = spec.x;
+      if (Array.isArray(spec.y) && spec.y.length) {
+        for (const check of yChoices.querySelectorAll('input[type="checkbox"]')) {
+          check.checked = !check.disabled && spec.y.includes(check.value);
+        }
+        renderUnits();
+      }
+      if (typeof spec.title === "string" && spec.title) title.value = spec.title;
+      if (["reject", "drop"].includes(spec.missing)) missing.value = spec.missing;
+      normalize.checked = Boolean(spec.normalize);
+      if (selectedY().length) {
+        life.show("已从原论文解析表格导入数据集，正在自动生成首张预览图表。");
+        await generateChart(false);
+      }
+    })();
+    return { ready, refresh, prepareExample, getReturnLabel: () => "返回数据与图表", destroy: () => life.destroy() };
   }
 
   window.ResearchTasks = Object.freeze({ mount: mountTasks });
