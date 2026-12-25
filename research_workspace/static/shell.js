@@ -115,6 +115,17 @@
     }, async onOpenDataset(imported) {
       if (activeModule !== 'manage' || controller !== mountedController || !imported?.dataset?.id) return;
       await activate('data',{retainCurrent:true,datasetId:imported.dataset.id,suggestedChart:imported.suggested_chart || null});
+    }, async onCompareEvolution(spec) {
+      if (activeModule !== 'graph' || controller !== mountedController || !Array.isArray(spec?.documentIds) || spec.documentIds.length < 2) return;
+      await activate('research', {
+        retainCurrent: true,
+        example: {
+          kind: 'compare',
+          documentIds: spec.documentIds,
+          title: '引用演进脉络对比',
+          question: spec.question || '',
+        },
+      });
     }, async onTranslate(selection) {
       if (activeModule !== 'manage' || controller !== mountedController) return;
       const originRevision = revision;

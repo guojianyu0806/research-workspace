@@ -358,6 +358,7 @@
 
     let yaw = startYaw, pitch = startPitch, zoom = 1;
     let nodeId = null, edgeId = null;
+    let pathNodes = new Set(), pathEdges = new Set();
     let hoveredNodeId = null, focusedNodeId = null;
     let pointer = null, pendingFrame = 0, destroyed = false;
     let paintedOrder = [...nodes.values()];
@@ -426,11 +427,13 @@
       }
 
       const activeEdge = edges.find(({ edge }) => edge.id === edgeId)?.edge;
+      const hasPath = pathEdges.size > 0 || pathNodes.size > 0;
       entries.forEach((entry, i) => {
         entry.screen = points[i];
         groundShadow(entry);
         const { x, y } = entry.screen;
-        const active = entry.paper.id === nodeId || activeEdge?.source === entry.paper.id || activeEdge?.target === entry.paper.id;
+        const onPath = pathNodes.has(entry.paper.id);
+        const active = entry.paper.id === nodeId || activeEdge?.source === entry.paper.id || activeEdge?.target === entry.paper.id || onPath;
         entry.group.setAttribute("transform", `translate(${x} ${y})`);
         entry.group.setAttribute("aria-pressed", String(Boolean(active)));
         entry.circle.setAttribute("r", entry.screen.radius);
@@ -440,7 +443,7 @@
         entry.halo.setAttribute("r", entry.screen.radius + 4);
         entry.rank.setAttribute("font-size", clamp(entry.screen.radius * .85, 11, 16));
         const hovered = entry.paper.id === hoveredNodeId || entry.paper.id === focusedNodeId;
-        const overview = nodeId == null && edgeId == null &&
+        const overview = nodeId == null && edgeId == null && !hasPath &&
           entry.paper.rank > 0 && entry.paper.rank <= (view.width < 600 ? 1 : 3);
         entry.priority = hovered ? 3 : active ? 2 : overview ? 1 : 0;
         entry.title.setAttribute("visibility", "hidden");
@@ -468,15 +471,16 @@
           edge.source === edge.target,
           String(edge.source) < String(edge.target) ? 1 : -1,
         );
-        const active = edge.id === edgeId;
+        const onPathEdge = pathEdges.has(edge.id);
+        const active = edge.id === edgeId || onPathEdge;
         group.setAttribute("aria-pressed", String(active));
         hit.setAttribute("d", shape);
         line.setAttribute("d", shape);
-        const outgoing = nodeId != null && edge.source === nodeId;
-        const incoming = nodeId != null && edge.target === nodeId;
+        const outgoing = !hasPath && nodeId != null && edge.source === nodeId;
+        const incoming = !hasPath && nodeId != null && edge.target === nodeId;
         group.dataset.relation = outgoing && incoming ? "self" : outgoing ? "outgoing" : incoming ? "incoming" : "";
         const related = incoming || outgoing;
-        const dim = !related && !active && (nodeId != null || edgeId != null);
+        const dim = !related && !active && (nodeId != null || edgeId != null || hasPath);
         const depth = clamp((a.depth + b.depth) / 4 + .5, 0, 1);
         line.setAttribute("stroke-width", active ? 3 : related ? 2.2 : 1.25 + .55 * depth);
         line.setAttribute("opacity", dim ? .19 : active || related ? 1 : .64 + .29 * depth);
@@ -549,10 +553,12 @@
     observer?.observe(svg);
     if (!observer) window.addEventListener?.("resize", resize, { signal });
     return {
-      setSelection(nextNode, nextEdge) {
+      setSelection(nextNode, nextEdge, nextPathNodes = [], nextPathEdges = []) {
         if (destroyed) return;
         nodeId = nextNode;
         edgeId = nextEdge;
+        pathNodes = new Set(Array.isArray(nextPathNodes) ? nextPathNodes : []);
+        pathEdges = new Set(Array.isArray(nextPathEdges) ? nextPathEdges : []);
         scheduleDraw();
       },
       setZoom,

@@ -480,7 +480,7 @@
     return controller;
   }
 
-  function mountGraph(container, { api, onEvidence, selectedIds } = {}) {
+  function mountGraph(container, { api, onEvidence, onCompareEvolution, selectedIds } = {}) {
     mounted.get(container)?.destroy();
     let alive = true;
     let requestSequence = 0;
@@ -492,6 +492,8 @@
     let spatial = null;
     let selectedNode = null;
     let selectedEdge = null;
+    let pathTarget = null;
+    let activePath = null;
     let zoom = 1;
     let pan = { x: 0, y: 0 };
     let drag = null;
@@ -677,20 +679,81 @@
       point.x = event.clientX; point.y = event.clientY;
       return point.matrixTransform(svg.getScreenCTM().inverse());
     }
+    function findCitationPath(sourceId, targetId) {
+      if (!graph || !sourceId || !targetId || sourceId === targetId) return null;
+      const valid = new Set(graph.nodes.map(n => n.id));
+      if (!valid.has(sourceId) || !valid.has(targetId)) return null;
+      const directed = new Map();
+      const undirected = new Map();
+      for (const edge of graph.edges) {
+        if (!valid.has(edge.source) || !valid.has(edge.target) || edge.source === edge.target) continue;
+        if (!directed.has(edge.source)) directed.set(edge.source, []);
+        directed.get(edge.source).push({ next: edge.target, edge, direction: "forward" });
+        if (!undirected.has(edge.source)) undirected.set(edge.source, []);
+        undirected.get(edge.source).push({ next: edge.target, edge, direction: "forward" });
+        if (!undirected.has(edge.target)) undirected.set(edge.target, []);
+        undirected.get(edge.target).push({ next: edge.source, edge, direction: "reverse" });
+      }
+      for (const map of [directed, undirected]) {
+        for (const list of map.values()) list.sort((a, b) => a.next.localeCompare(b.next) || String(a.edge.id).localeCompare(String(b.edge.id)));
+      }
+      const bfs = (adj, start, goal) => {
+        const queue = [start];
+        const parent = new Map([[start, null]]);
+        for (let head = 0; head < queue.length; head++) {
+          const cur = queue[head];
+          if (cur === goal) {
+            const pathNodeIds = [cur];
+            const hops = [];
+            let step = parent.get(cur);
+            while (step) {
+              hops.push({ edge: step.edge, direction: step.direction });
+              pathNodeIds.push(step.prev);
+              step = parent.get(step.prev);
+            }
+            pathNodeIds.reverse();
+            hops.reverse();
+            return { nodeIds: pathNodeIds, hops };
+          }
+          for (const item of adj.get(cur) || []) {
+            if (!parent.has(item.next)) {
+              parent.set(item.next, { prev: cur, edge: item.edge, direction: item.direction });
+              queue.push(item.next);
+            }
+          }
+        }
+        return null;
+      };
+      for (const [modeName, adj, start, goal] of [
+        ["directed_forward", directed, sourceId, targetId],
+        ["directed_reverse", directed, targetId, sourceId],
+        ["undirected", undirected, sourceId, targetId],
+      ]) {
+        const found = bfs(adj, start, goal);
+        if (found) return { mode: modeName, ...found };
+      }
+      return null;
+    }
     function highlightSelection() {
-      directionKey.hidden = !spatial || !selectedNode;
+      const pathNodeIds = activePath?.nodeIds || [];
+      const pathEdgeIds = (activePath?.hops || []).map(h => h.edge.id);
+      directionKey.hidden = !spatial || !selectedNode || pathEdgeIds.length > 0;
       if (spatial) {
-        spatial.setSelection(selectedNode, selectedEdge?.id ?? null);
+        spatial.setSelection(selectedNode, selectedEdge?.id ?? null, pathNodeIds, pathEdgeIds);
         return;
       }
       if (!svg) return;
+      const pathNodeSet = new Set(pathNodeIds);
+      const pathEdgeSet = new Set(pathEdgeIds);
       svg.querySelectorAll(".ex-network-node").forEach((item) => {
-        const active = item.dataset.nodeId === selectedNode || (selectedEdge && [selectedEdge.source, selectedEdge.target].includes(item.dataset.nodeId));
+        const active = item.dataset.nodeId === selectedNode
+          || (selectedEdge && [selectedEdge.source, selectedEdge.target].includes(item.dataset.nodeId))
+          || pathNodeSet.has(item.dataset.nodeId);
         item.classList.toggle("is-selected", Boolean(active));
         item.setAttribute("aria-pressed", String(Boolean(active)));
       });
       svg.querySelectorAll(".ex-network-edge").forEach((item) => {
-        const active = item.dataset.edgeId === selectedEdge?.id;
+        const active = item.dataset.edgeId === selectedEdge?.id || pathEdgeSet.has(item.dataset.edgeId);
         item.classList.toggle("is-selected", active);
         item.setAttribute("aria-pressed", String(active));
       });
@@ -708,12 +771,13 @@
     }
     function openEdge(edge) {
       if (!selectedEdge && !selectedNode) method.open = false;
-      selectedEdge = edge; selectedNode = null;
+      selectedEdge = edge; selectedNode = null; pathTarget = null; activePath = null;
       highlightSelection(); renderDetail();
       revealDetailOnNarrowViewport();
     }
     function openNode(identifier) {
       if (!selectedEdge && !selectedNode) method.open = false;
+      if (selectedNode !== identifier) { pathTarget = null; activePath = null; }
       selectedNode = identifier; selectedEdge = null;
       highlightSelection(); renderDetail();
       revealDetailOnNarrowViewport();
@@ -749,10 +813,99 @@
         const paper = nodes.get(selectedNode);
         if (!paper) return;
         detail.append(node("span", "ex-kicker", paper.kind === "external_metadata" ? "EXTERNAL METADATA" : "LOCAL DOCUMENT"), node("h3", "", paper.title));
+        if (paper.structural_role_label) {
+          const roleRow = node("div", "ex-role-row");
+          roleRow.append(node("span", `ex-role-badge is-${paper.structural_role || "isolated"}`, paper.structural_role_label));
+          if (paper.structural_role_reason) roleRow.append(node("span", "ex-role-reason", paper.structural_role_reason));
+          detail.append(roleRow);
+        }
         detail.append(node("p", "ex-muted", paper.kind === "external_metadata" ? "此节点只有公开书目记录，未提供本地全文。" : paper.fulltext_available ? "本地文献，已有可用文字解析。" : "本地文献，尚无可用文字解析。"));
         const numbers = node("div", "ex-node-values");
-        numbers.append(node("span", "", `局域 PageRank ${Number(paper.pagerank || 0).toFixed(4)}`), node("span", "", `被引 ${paper.in_degree || 0} · 引用 ${paper.out_degree || 0}`));
+        numbers.append(
+          node("span", "", `局域 PageRank ${Number(paper.pagerank || 0).toFixed(4)}`),
+          node("span", "", `介数中心性 ${Number(paper.betweenness || 0).toFixed(4)}`),
+          node("span", "", `被引 ${paper.in_degree || 0} · 引用 ${paper.out_degree || 0}`),
+        );
         detail.append(numbers);
+        if (graph.edges.length && graph.nodes.length >= 2) {
+          const pathPanel = node("section", "ex-path-panel");
+          pathPanel.append(node("h4", "ex-detail-subheading", "技术脉络追踪 · 最短引用链"));
+          const selectRow = node("div", "ex-path-controls");
+          const targetSelect = node("select", "ex-path-select");
+          targetSelect.setAttribute("aria-label", "选择目标论文追踪最短引用链");
+          const placeholder = node("option", "", "选择另一篇论文，高亮真实引用脉络…");
+          placeholder.value = "";
+          targetSelect.append(placeholder);
+          const others = graph.nodes.filter(item => item.id !== paper.id);
+          const reachable = [];
+          const unreachable = [];
+          for (const item of others) {
+            const p = findCitationPath(paper.id, item.id);
+            if (p) reachable.push({ item, path: p });
+            else unreachable.push(item);
+          }
+          for (const { item, path } of reachable) {
+            const opt = node("option", "", `[${path.hops.length} 跳] ${item.title}`);
+            opt.value = item.id;
+            targetSelect.append(opt);
+          }
+          for (const item of unreachable) {
+            const opt = node("option", "", `[无直接脉络] ${item.title}`);
+            opt.value = item.id;
+            targetSelect.append(opt);
+          }
+          targetSelect.value = pathTarget || "";
+          targetSelect.addEventListener("change", () => {
+            pathTarget = targetSelect.value || null;
+            activePath = pathTarget ? findCitationPath(paper.id, pathTarget) : null;
+            highlightSelection();
+            renderDetail();
+          });
+          selectRow.append(targetSelect);
+          if (pathTarget) {
+            selectRow.append(button("清除脉络", () => {
+              pathTarget = null; activePath = null;
+              highlightSelection(); renderDetail();
+            }, "ex-text-button"));
+          }
+          pathPanel.append(selectRow);
+          if (pathTarget && !activePath) {
+            pathPanel.append(node("p", "ex-muted", "这两篇论文在当前已确认的局域引用图中尚无连通路径，系统不会按主题相似度补边。"));
+          } else if (activePath) {
+            const modeText = activePath.mode === "directed_forward"
+              ? `直接沿引用链连通（${activePath.hops.length} 跳）`
+              : activePath.mode === "directed_reverse"
+                ? `反向沿引用链连通（${activePath.hops.length} 跳）`
+                : `通过共同引用/被引节点连通（${activePath.hops.length} 跳）`;
+            pathPanel.append(node("p", "ex-muted", modeText));
+            const stepsList = node("ol", "ex-path-steps");
+            activePath.hops.forEach((hop, idx) => {
+              const fromPaper = nodes.get(hop.edge.source);
+              const toPaper = nodes.get(hop.edge.target);
+              const li = node("li", "ex-path-step");
+              li.append(button(`${idx + 1}. ${fromPaper?.title || hop.edge.source} → ${toPaper?.title || hop.edge.target}`, () => openEdge(hop.edge), "ex-edge-item"));
+              stepsList.append(li);
+            });
+            pathPanel.append(stepsList);
+            const localNodes = activePath.nodeIds
+              .map(id => nodes.get(id))
+              .filter(item => item && item.kind === "local_document" && item.fulltext_available && item.document_id);
+            if (localNodes.length >= 2 && typeof onCompareEvolution === "function") {
+              const titles = localNodes.map(item => item.title);
+              const compareBtn = button(`沿此脉络对比演进（${localNodes.length} 篇） →`, () => {
+                void onCompareEvolution({
+                  documentIds: localNodes.map(item => item.document_id),
+                  titles,
+                  question: `请基于固定解析原文，沿着真实引用演进脉络（${titles.join(" → ")}）对比各篇论文的核心问题、方法架构演进、关键改进与实验结论差异，并逐条给出原文出处。`,
+                });
+              }, "ex-button ex-primary ex-path-cta");
+              pathPanel.append(compareBtn);
+            } else if (localNodes.length < 2) {
+              pathPanel.append(node("p", "ex-muted", "路径上具备完整本地解析的论文不足 2 篇，暂不可直接发起多文演进对比。"));
+            }
+          }
+          detail.append(pathPanel);
+        }
         (paper.metadata_sources || []).forEach((source) => {
           const link = safeLink(source.source_url, "核对公开书目来源 ↗");
           if (link) detail.append(link);
@@ -771,7 +924,15 @@
         });
         if (!connections.length) detail.append(node("p", "ex-muted", "当前集合中尚无已确认引用关系，不能据此认定其没有学术影响。"));
       } else if (graph.edges.length) {
-        detail.append(node("span", "ex-kicker", "LOCAL PAGERANK"), node("h3", "", "局域排名靠前的论文"));
+        detail.append(node("span", "ex-kicker", "LOCAL PAGERANK"), node("h3", "", "局域排名与结构角色"));
+        if (graph.role_summary) {
+          const roleStrip = node("div", "ex-role-summary");
+          for (const [key, label] of [["foundational", "局域基石"], ["bridge", "桥接枢纽"], ["survey_frontier", "综合/前沿"], ["frontier", "前沿引用"], ["isolated", "独立节点"]]) {
+            const count = Number(graph.role_summary[key] || 0);
+            if (count > 0) roleStrip.append(node("span", `ex-role-badge is-${key}`, `${label} ${count}`));
+          }
+          if (roleStrip.childElementCount) detail.append(roleStrip);
+        }
         const list = node("div", "ex-graph-papers");
         const ranked = graph.nodes.filter(paper => paper.rank > 0)
           .sort((a, b) => a.rank - b.rank).slice(0, 3);
@@ -779,9 +940,10 @@
           const item = button("", () => openNode(paper.id), "ex-graph-paper");
           item.append(node("span", "ex-paper-rank", String(paper.rank).padStart(2, "0")),
             node("span", "ex-graph-paper-title", paper.title));
+          if (paper.structural_role_label) item.append(node("span", `ex-role-badge is-${paper.structural_role || "isolated"}`, paper.structural_role_label));
           list.append(item);
         }
-        detail.append(list, node("p", "ex-muted", "排名仅反映当前集合。箭头从引用方指向被引论文，选择连线核对原文。"));
+        detail.append(list, node("p", "ex-muted", "排名与结构角色仅反映当前集合拓扑。点击任意论文可追踪到另一篇论文的最短引用脉络并一键对比演进。"));
       } else {
         detail.append(node("span", "ex-kicker", "FOLLOW THE EVIDENCE"), node("h3", "", "尚无已确认引用"),
           node("p", "ex-muted", "只有能核对原文的关系才会连线。可先查看文献身份或待确认记录。"));
@@ -939,7 +1101,7 @@
               point.every((coordinate) => Number.isFinite(coordinate) && Math.abs(coordinate) <= 1);
           });
         mode = spatialAvailable ? preferredMode : "2d";
-        selectedNode = null; selectedEdge = null;
+        selectedNode = null; selectedEdge = null; pathTarget = null; activePath = null;
         const localCount = graph.nodes.filter((item) => item.kind === "local_document").length;
         const externalCount = graph.nodes.length - localCount;
         const counts = [[localCount, "篇本地文献"], [externalCount, "个外部书目"], [graph.edges.length, "条已确认引用"]];

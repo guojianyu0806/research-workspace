@@ -1120,3 +1120,16 @@ def test_layout_table_to_data_studio_provenance_wiring():
     assert "rs-table-provenance" in research_js and ".rs-table-provenance" in css
 
 
+def test_graph_roles_and_shortest_path_evolution_compare_wiring():
+    explore_js = (STATIC / "explore.js").read_text(encoding="utf-8")
+    graph_3d_js = (STATIC / "graph-3d.js").read_text(encoding="utf-8")
+    shell_js = (STATIC / "shell.js").read_text(encoding="utf-8")
+    css = (STATIC / "national-graph.css").read_text(encoding="utf-8")
+    assert "findCitationPath" in explore_js
+    assert "onCompareEvolution" in explore_js and "onCompareEvolution" in shell_js
+    assert "ex-path-panel" in explore_js and ".ex-path-panel" in css
+    assert "ex-role-badge" in explore_js and ".ex-role-badge" in css
+    assert "nextPathNodes" in graph_3d_js and "nextPathEdges" in graph_3d_js
+
+
+

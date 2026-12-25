@@ -1233,6 +1233,122 @@
   }
 }
 
+/* ==========================================================================
+   9.5 结构角色标签与技术脉络最短引用链面板
+   ========================================================================== */
+
+.explore-graph .ex-role-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.explore-graph .ex-role-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 4px 0 8px;
+}
+
+.explore-graph .ex-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  border: 1px solid var(--ng-line);
+  background: var(--ng-surface);
+  color: var(--ng-muted);
+}
+
+.explore-graph .ex-role-badge.is-foundational {
+  background: #e8f6f2;
+  color: #08776d;
+  border-color: #b5ded8;
+}
+
+.explore-graph .ex-role-badge.is-bridge {
+  background: var(--ng-evidence-soft);
+  color: var(--ng-evidence-strong);
+  border-color: var(--ng-evidence-line);
+}
+
+.explore-graph .ex-role-badge.is-survey_frontier,
+.explore-graph .ex-role-badge.is-frontier {
+  background: var(--ng-accent-soft);
+  color: var(--ng-accent);
+  border-color: var(--ng-accent-line);
+}
+
+.explore-graph .ex-role-reason {
+  font-size: 12.5px;
+  color: var(--ng-muted);
+  line-height: 1.45;
+}
+
+.explore-graph .ex-path-panel {
+  margin: 14px 0 12px;
+  padding: 12px 13px;
+  border: 1px solid var(--ng-accent-line);
+  border-inline-start: 3.5px solid var(--ng-accent);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f7faff 0%, #ffffff 70%);
+}
+
+.explore-graph .ex-path-panel .ex-detail-subheading {
+  margin-top: 0;
+}
+
+.explore-graph .ex-path-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.explore-graph .ex-path-select {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--ng-line);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--ng-ink);
+  font-size: 13px;
+}
+
+.explore-graph .ex-path-select:focus-visible {
+  outline: 2px solid var(--ng-accent);
+  outline-offset: 2px;
+}
+
+.explore-graph .ex-path-steps {
+  list-style: none;
+  margin: 8px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.explore-graph .ex-path-step {
+  margin: 0;
+}
+
+.explore-graph .ex-path-cta {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
 /* 粗指针触控设备保障 >= 44px 命中面积 */
 @media (pointer: coarse) {
   .explore-graph .ex-graph-mode-button[data-graph-view],

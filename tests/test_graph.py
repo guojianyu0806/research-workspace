@@ -434,3 +434,60 @@ def test_citation_scene_does_not_mutate_graph_inputs():
     before = copy.deepcopy((nodes, edges))
     citation_scene(nodes, edges)
     assert (nodes, edges) == before
+
+
+def test_betweenness_roles_and_shortest_citation_path():
+    from research_workspace.graph import betweenness_centrality, classify_structural_role, shortest_citation_path
+
+    # Chain: rag -> bert -> transformer, plus isolated node
+    node_ids = ["rag", "bert", "transformer", "alone"]
+    edges = [
+        {"id": "rag->bert", "source": "rag", "target": "bert"},
+        {"id": "bert->transformer", "source": "bert", "target": "transformer"},
+        {"id": "self", "source": "bert", "target": "bert"},
+        {"id": "dangling", "source": "rag", "target": "ghost"},
+    ]
+    betw = betweenness_centrality(node_ids, edges)
+    assert betw["bert"] > 0.0
+    assert betw["rag"] == 0.0 and betw["transformer"] == 0.0 and betw["alone"] == 0.0
+
+    assert classify_structural_role(1, 0, 0.0)[0] == "foundational"
+    assert classify_structural_role(1, 1, betw["bert"])[0] == "bridge"
+    assert classify_structural_role(0, 2, 0.0)[0] == "survey_frontier"
+    assert classify_structural_role(0, 1, 0.0)[0] == "frontier"
+    assert classify_structural_role(0, 0, 0.0)[0] == "isolated"
+
+    forward = shortest_citation_path(node_ids, edges, "rag", "transformer")
+    assert forward is not None
+    assert forward["mode"] == "directed_forward"
+    assert forward["nodes"] == ["rag", "bert", "transformer"]
+    assert forward["length"] == 2
+
+    reverse = shortest_citation_path(node_ids, edges, "transformer", "rag")
+    assert reverse is not None
+    assert reverse["mode"] == "directed_reverse"
+    assert reverse["nodes"] == ["rag", "bert", "transformer"]
+
+    assert shortest_citation_path(node_ids, edges, "rag", "alone") is None
+    assert shortest_citation_path(node_ids, edges, "rag", "rag") is None
+
+
+def test_graph_build_attaches_structural_roles_and_summary(tmp_path):
+    library = Library(tmp_path)
+    base = import_paper(library, "Base Architecture Study", identifier="2001.00001")
+    mid = import_paper(library, "Bridge Encoder Model", identifier="2101.00002",
+                       references="[1] Base Architecture Study. arXiv:2001.00001")
+    top = import_paper(library, "Frontier Retrieval System", identifier="2201.00003",
+                       references="[1] Bridge Encoder Model. arXiv:2101.00002")
+    alone = import_paper(library, "Standalone Note Without Links")
+    result = GraphService(library).build([base["id"], mid["id"], top["id"], alone["id"]])
+    by_id = {n["id"]: n for n in result["nodes"]}
+    assert by_id[base["id"]]["structural_role"] == "foundational"
+    assert by_id[mid["id"]]["structural_role"] == "bridge"
+    assert by_id[mid["id"]]["betweenness"] > 0
+    assert by_id[top["id"]]["structural_role"] == "frontier"
+    assert by_id[alone["id"]]["structural_role"] == "isolated"
+    assert result["role_summary"] == {
+        "foundational": 1, "bridge": 1, "survey_frontier": 0, "frontier": 1, "isolated": 1,
+    }
+

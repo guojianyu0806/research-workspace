@@ -176,6 +176,126 @@ def pagerank(node_ids: list[str], edges: list[dict], damping: float = .85) -> di
     return scores
 
 
+def betweenness_centrality(node_ids: list[str], edges: list[dict]) -> dict[str, float]:
+    """Deterministic directed Brandes betweenness centrality normalized to [0, 1]."""
+    unique_ids = list(dict.fromkeys(node_ids))
+    n = len(unique_ids)
+    if n == 0:
+        return {}
+    betweenness = {identifier: 0.0 for identifier in unique_ids}
+    if n <= 2:
+        return betweenness
+    valid = set(unique_ids)
+    adj = {identifier: set() for identifier in unique_ids}
+    for edge in edges:
+        src, dst = edge.get("source"), edge.get("target")
+        if src in valid and dst in valid and src != dst:
+            adj[src].add(dst)
+    ordered_adj = {identifier: sorted(targets) for identifier, targets in adj.items()}
+    for source in sorted(unique_ids):
+        stack: list[str] = []
+        pred: dict[str, list[str]] = {v: [] for v in unique_ids}
+        sigma: dict[str, float] = {v: 0.0 for v in unique_ids}
+        dist: dict[str, int] = {v: -1 for v in unique_ids}
+        sigma[source] = 1.0
+        dist[source] = 0
+        queue = deque([source])
+        while queue:
+            v = queue.popleft()
+            stack.append(v)
+            for w in ordered_adj[v]:
+                if dist[w] < 0:
+                    queue.append(w)
+                    dist[w] = dist[v] + 1
+                if dist[w] == dist[v] + 1:
+                    sigma[w] += sigma[v]
+                    pred[w].append(v)
+        delta = {v: 0.0 for v in unique_ids}
+        while stack:
+            w = stack.pop()
+            if sigma[w] > 0:
+                coeff = (1.0 + delta[w]) / sigma[w]
+                for v in pred[w]:
+                    delta[v] += sigma[v] * coeff
+            if w != source:
+                betweenness[w] += delta[w]
+    scale = 1.0 / ((n - 1) * (n - 2))
+    return {identifier: round(betweenness[identifier] * scale, 8) for identifier in unique_ids}
+
+
+def classify_structural_role(in_degree: int, out_degree: int, betweenness: float) -> tuple[str, str, str]:
+    """Classify a node's deterministic structural role strictly from local graph topology."""
+    if in_degree == 0 and out_degree == 0:
+        return ("isolated", "独立节点", "当前局域集合内尚无已确认的引用或被引连线。")
+    if in_degree > 0 and out_degree > 0:
+        if betweenness > 0:
+            return ("bridge", "桥接枢纽", "同时承接前置文献并被后续工作引用，位于局域知识传递的最短路径上。")
+        return ("bridge", "桥接枢纽", "在当前集合内同时具备引用与被引关系，连接上下游研究脉络。")
+    if in_degree > 0:
+        return ("foundational", "局域基石", "被当前集合内其他文献引用且无局域出边，构成该集合的基础参考节点。")
+    if out_degree >= 2:
+        return ("survey_frontier", "综合/前沿节点", "引用了集合内多篇文献且暂无局域被引，倾向于方法综合或较新进展。")
+    return ("frontier", "前沿引用节点", "引用了集合内已有文献，尚未在当前集合内被后续文献引用。")
+
+
+def shortest_citation_path(node_ids: list[str], edges: list[dict], source: str, target: str) -> dict | None:
+    """Find a deterministic shortest verified citation path between two nodes.
+
+    Prefers directed source -> target, then directed target -> source, and
+    finally shortest undirected chain with explicit hop directions.
+    """
+    valid = set(node_ids)
+    if source not in valid or target not in valid or source == target:
+        return None
+    directed = defaultdict(list)
+    undirected = defaultdict(list)
+    for edge in edges:
+        src, dst = edge.get("source"), edge.get("target")
+        if src not in valid or dst not in valid or src == dst:
+            continue
+        directed[src].append((dst, edge, "forward"))
+        undirected[src].append((dst, edge, "forward"))
+        undirected[dst].append((src, edge, "reverse"))
+    for mapping in (directed, undirected):
+        for key in mapping:
+            mapping[key].sort(key=lambda item: (item[0], item[1].get("id", "")))
+
+    def bfs(adj, start, goal):
+        queue = deque([start])
+        parent: dict[str, tuple[str, dict, str] | None] = {start: None}
+        while queue:
+            cur = queue.popleft()
+            if cur == goal:
+                hops = []
+                nodes_seq = [cur]
+                step = parent[cur]
+                while step is not None:
+                    prev, edge, direction = step
+                    hops.append({"edge_id": edge.get("id", f"{edge['source']}->{edge['target']}"),
+                                 "source": edge["source"], "target": edge["target"], "direction": direction})
+                    nodes_seq.append(prev)
+                    step = parent[prev]
+                hops.reverse()
+                nodes_seq.reverse()
+                return nodes_seq, hops
+            for nxt, edge, direction in adj.get(cur, ()):
+                if nxt not in parent:
+                    parent[nxt] = (cur, edge, direction)
+                    queue.append(nxt)
+        return None
+
+    for mode_name, adj, start, goal in (
+        ("directed_forward", directed, source, target),
+        ("directed_reverse", directed, target, source),
+        ("undirected", undirected, source, target),
+    ):
+        found = bfs(adj, start, goal)
+        if found is not None:
+            nodes_seq, hops = found
+            return {"mode": mode_name, "nodes": nodes_seq, "edges": hops, "length": len(hops)}
+    return None
+
+
 def citation_scene(nodes: list[dict], edges: list[dict]) -> dict:
     """Lay out verified citation components, retaining their original node IDs."""
     neighbors = {node["id"]: set() for node in nodes}
@@ -479,23 +599,29 @@ class GraphService:
 
         edges = list(edge_map.values())
         scores = pagerank(list(nodes), edges)
+        betw = betweenness_centrality(list(nodes), edges)
         incoming = defaultdict(int)
         outgoing = defaultdict(int)
         for edge in edges:
             incoming[edge["target"]] += 1
             outgoing[edge["source"]] += 1
         ordered = sorted(nodes, key=lambda identifier: (-scores[identifier], identifier))
+        role_summary = {"foundational": 0, "bridge": 0, "survey_frontier": 0, "frontier": 0, "isolated": 0}
         for index, identifier in enumerate(ordered):
             node = nodes[identifier]
+            s_role, s_label, s_reason = classify_structural_role(incoming[identifier], outgoing[identifier], betw[identifier])
+            role_summary[s_role] = role_summary.get(s_role, 0) + 1
             node.update(in_degree=incoming[identifier], out_degree=outgoing[identifier], pagerank=round(scores[identifier], 8),
-                        centrality=round(scores[identifier], 8), rank=index + 1,
-                        role="isolated" if incoming[identifier] + outgoing[identifier] == 0 else ("locally_cited" if incoming[identifier] else "citing_document"))
+                        centrality=round(scores[identifier], 8), betweenness=betw[identifier], rank=index + 1,
+                        role="isolated" if incoming[identifier] + outgoing[identifier] == 0 else ("locally_cited" if incoming[identifier] else "citing_document"),
+                        structural_role=s_role, structural_role_label=s_label, structural_role_reason=s_reason)
         return {"nodes": [nodes[identifier] for identifier in ordered], "edges": edges,
+                "role_summary": role_summary,
                 "unresolved": unresolved[:500], "unresolved_count": len(unresolved),
                 "matched_reference_count": matched_reference_count, "generated_at": datetime.now(timezone.utc).isoformat(),
-                "method": {"name": "PageRank", "damping": .85, "direction": "A → B 表示 A 的参考书目引用 B。",
+                "method": {"name": "PageRank + Brandes Betweenness", "damping": .85, "direction": "A → B 表示 A 的参考书目引用 B。",
                            "scope": "当前选定文献与其中可匹配的已核验外部书目", "reference_extraction": sorted(extraction_methods),
-                           "explanation": "分数沿引用方向传播，并均匀分配无出边节点的权重。分数只反映当前局域样本，不能据此认定学界整体地位。"},
+                           "explanation": "分数沿引用方向传播并均匀分配无出边节点权重，同时结合出入度与 Brandes 介数中心性划分局域结构角色。所有指标仅反映当前局域样本，不能据此认定学界整体地位。"},
                 "network_used": False,
                 "limitations": ["未能提取参考文献、缺少标识或存在版本歧义的关系保持未确认，不按主题相似度补边。",
                                 "元数据节点未下载全文，不能视为可全文问答的文献。", "这里不自动判断某条引用的学术价值或是否属于应付式引用。"]}
