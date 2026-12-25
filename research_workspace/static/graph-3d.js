@@ -291,26 +291,26 @@
       defs.append(gradient);
     }
 
-    // A fixed studio light keeps the highlight above the rank as the camera turns.
+    // Softbox matte-satin porcelain shading: clean luminous midtones and baked ambient rim lift.
     const materials = {
-      local: ["#b6fcf6", "#44c7c7", "#127893", "#124164", "#0e3958"],
-      external: ["#f3f9ff", "#bdcfe3", "#6884a1", "#405673", "#344966"],
-      active: ["#fff4c4", "#ffcb64", "#d77a23", "#914413", "#71320f"],
+      local: ["#b8d6ff", "#6596f7", "#315ce6", "#2040b0", "#2d52cc"],
+      external: ["#ffffff", "#eaf1f8", "#c2d2e3", "#98aec5", "#a9bdd3"],
+      active: ["#fff1d4", "#ffba5c", "#e87e22", "#be5512", "#d4671c"],
     };
     for (const [kind, colors] of Object.entries(materials)) {
-      radial(kind, [0, 22, 47, 82, 100].map((offset, i) => [offset, colors[i]]),
-        { fx: "31%", fy: "19%" });
+      radial(kind, [0, 28, 66, 92, 100].map((offset, i) => [offset, colors[i]]),
+        { cx: "50%", cy: "50%", r: "66%", fx: "35%", fy: "28%" });
     }
-    radial("specular", [[0, "#fff", .98], [42, "#fff", .78], [100, "#fff", 0]]);
-    radial("rim", [[76, "#e4faff", 0], [92, "#ecffff", .19], [98, "#fff", .68], [100, "#fff", .15]]);
-    radial("bounce", [[0, "#fff", .48], [60, "#f2fbff", .21], [100, "#fff", 0]]);
-    radial("shadow", [[0, "#123a59", .96], [37, "#204d77", .47], [100, "#315c87", 0]]);
-    radial("field", [[0, "#9dc8ea", .38], [58, "#c6e1f7", .27], [100, "#effaff", 0]]);
+    radial("specular", [[0, "#ffffff", .32], [55, "#ffffff", .11], [100, "#ffffff", 0]]);
+    radial("rim", [[86, "#ffffff", 0], [97, "#ffffff", .18], [100, "#ffffff", .04]]);
+    radial("bounce", [[0, "#eef5ff", .16], [65, "#eef5ff", .05], [100, "#eef5ff", 0]]);
+    radial("shadow", [[0, "#1c3461", .42], [44, "#315288", .18], [100, "#4a6ea8", 0]]);
+    radial("field", [[0, "#b8d2f4", .26], [58, "#dceafb", .16], [100, "#f5f9ff", 0]]);
 
     const field = svgElement("ellipse", { fill: `url(#${id}-field)`, ...decorative });
     const rings = [.54, 1.08, 1.62].map((radius, index) => ({
       radius, ring: svgElement("ellipse", {
-        class: "ex-spatial-contour", opacity: .31 - index * .075, fill: "none", ...decorative,
+        class: "ex-spatial-contour", opacity: .20 - index * .05, fill: "none", ...decorative,
       }),
     }));
     floor.append(field, ...rings.map(({ ring }) => ring));
@@ -321,7 +321,7 @@
       grid.push([[axis, ground, -1.62], [axis, ground, 1.62]]);
     }
     const gridLines = grid.map((_, i) => svgElement("line", {
-      stroke: "#608bb5", "stroke-width": .8, opacity: .21 - Math.abs(Math.floor(i / 2) - 6) * .027,
+      stroke: "#7c9cc2", "stroke-width": .75, opacity: .15 - Math.abs(Math.floor(i / 2) - 6) * .019,
     }));
     floor.append(...gridLines);
 
@@ -331,30 +331,30 @@
       const caption = paper.rank == null ? paper.title : `局域排名 ${paper.rank}，${paper.title}`;
       const name = paper.structural_role_label ? `${caption}，${paper.structural_role_label}` : caption;
       const group = action(svgElement("g", { class: "ex-spatial-node" }), name, () => onNode(paper.id), signal);
-      const circle = svgElement("circle", { class: "ex-spatial-ball", "stroke-width": "1.25" });
+      const circle = svgElement("circle", { class: "ex-spatial-ball", "stroke-width": "0.9" });
       const shadow = svgElement("circle", { r: 1, fill: `url(#${id}-shadow)` });
       const stem = svgElement("line", { class: "ex-spatial-stem", ...decorative });
       floor.append(shadow, stem);
       // Unit coordinates let all optical layers follow the projected radius in one write.
       const optics = svgElement("g", { class: "ex-spatial-optics", ...decorative });
       optics.append(
-        svgElement("ellipse", { rx: .54, ry: .16, cy: .72, fill: `url(#${id}-bounce)`, ...decorative }),
-        svgElement("circle", { r: .985, fill: `url(#${id}-rim)`, ...decorative }),
+        svgElement("ellipse", { rx: .52, ry: .18, cy: .68, fill: `url(#${id}-bounce)`, ...decorative }),
+        svgElement("circle", { r: .99, fill: `url(#${id}-rim)`, ...decorative }),
         svgElement("ellipse", {
-          rx: .38, ry: .18, transform: "translate(-.31 -.55) rotate(-27)",
+          rx: .46, ry: .30, transform: "translate(-.22 -.32) rotate(-22)",
           fill: `url(#${id}-specular)`, ...decorative,
         }),
       );
       if (["foundational", "bridge", "frontier", "survey_frontier"].includes(paper.structural_role)) {
         optics.append(svgElement("circle", {
-          r: 1.13, pathLength: 100, fill: "none", class: "ex-spatial-role",
+          r: 1.24, pathLength: 100, fill: "none", class: "ex-spatial-role",
           "data-role": paper.structural_role, ...decorative,
         }));
       }
       const halo = svgElement("circle", { class: "ex-spatial-halo", fill: "none", ...decorative });
       const rank = svgElement("text", {
-        "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle", dy: ".34em",
-        class: "ex-spatial-rank", fill: "#fff", "font-weight": "700",
+        "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle", dy: ".35em",
+        class: "ex-spatial-rank", fill: kind === "external" ? "#263f5b" : "#ffffff", "font-weight": "600",
       }, paper.rank == null ? "" : String(paper.rank));
       const title = svgElement("g", { class: "ex-spatial-label", visibility: "hidden" });
       const plate = svgElement("rect", { y: -13, height: 26, rx: 7 });
@@ -471,8 +471,9 @@
         entry.muted = hasSelection && !active && !neighbors.has(entry.paper.id);
         entry.group.setAttribute("aria-pressed", String(active));
         entry.circle.setAttribute("fill", `url(#${id}-${active ? "active" : entry.kind})`);
-        entry.circle.setAttribute("stroke", active ? "#a65229" : entry.kind === "external" ? "#576b7e" : "#255c77");
-        entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "4 2" : "none");
+        entry.circle.setAttribute("stroke", active ? "#d6721f" : entry.kind === "external" ? "#8ea4bc" : "#2b52c9");
+        entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "3 2.5" : "none");
+        entry.rank.setAttribute("fill", !active && entry.kind === "external" ? "#263f5b" : "#ffffff");
         entry.title.classList.toggle("is-active", active);
       }
     }
@@ -534,13 +535,13 @@
         const proximity = clamp(.5 + depth / 3, 0, 1);
         groundShadow(entry, muted);
         entry.group.setAttribute("transform", `translate(${x} ${y})`);
-        entry.group.setAttribute("opacity", muted ? .27 + .17 * proximity :
-          entry.active || hovered ? 1 : .82 + .18 * proximity);
+        entry.group.setAttribute("opacity", muted ? .38 + .20 * proximity :
+          entry.active || hovered ? 1 : .86 + .14 * proximity);
         entry.circle.setAttribute("r", radius);
         entry.optics.setAttribute("transform", `scale(${radius})`);
-        entry.optics.setAttribute("opacity", .63 + .37 * proximity);
-        entry.halo.setAttribute("r", radius + 4);
-        entry.rank.setAttribute("font-size", clamp(radius * .85, 11, 16));
+        entry.optics.setAttribute("opacity", .78 + .22 * proximity);
+        entry.halo.setAttribute("r", radius + 5.5);
+        entry.rank.setAttribute("font-size", clamp(radius * .78, 11, 15));
         const overview = !hasSelection &&
           entry.paper.rank > 0 && entry.paper.rank <= (view.width < 600 ? 1 : 3);
         entry.priority = hovered ? 3 : entry.active ? 2 : overview ? 1 : 0;

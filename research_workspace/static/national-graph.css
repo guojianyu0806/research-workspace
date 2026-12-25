@@ -399,33 +399,34 @@
 }
 
 .explore-graph .ex-spatial-contour {
-  stroke: #5a8cb6;
-  stroke-width: .95px;
+  stroke: #7a9ec6;
+  stroke-width: .85px;
 }
 
 .explore-graph .ex-spatial-stem {
-  stroke-width: .8px;
+  stroke-width: .75px;
   stroke-linecap: round;
 }
 
-/* 与详情栏角色色一致。整环、双弧和短弧在灰度下也能区分。 */
+/* 与详情栏角色色一致，采用建筑级极细轨道标识环，避免拥挤。 */
 .explore-graph .ex-spatial-role {
   stroke: var(--ng-ready);
-  stroke-width: .06;
-  opacity: .7;
+  stroke-width: .048;
+  opacity: .58;
 }
 
 .explore-graph .ex-spatial-role[data-role="bridge"] {
-  stroke: #c27923;
+  stroke: #d47c24;
   stroke-dasharray: 38 12;
   stroke-dashoffset: 19;
-  stroke-width: .085;
+  stroke-width: .056;
 }
 
 .explore-graph .ex-spatial-role[data-role="frontier"],
 .explore-graph .ex-spatial-role[data-role="survey_frontier"] {
   stroke: var(--ng-accent);
   stroke-dasharray: 14 6;
+  stroke-width: .048;
 }
 
 .explore-graph .ex-spatial-node[aria-pressed="true"] .ex-spatial-role,
@@ -440,49 +441,48 @@
 }
 
 .explore-graph .ex-spatial-halo {
-  stroke: #cb7730;
-  stroke-width: 1.5px;
+  stroke: #e6862e;
+  stroke-width: 1.8px;
   opacity: 0;
   transition: opacity 160ms ease;
 }
 
 .explore-graph .ex-spatial-node[aria-pressed="true"] .ex-spatial-halo {
-  opacity: .8;
+  opacity: .62;
 }
 
 .explore-graph .ex-spatial-node:focus-visible .ex-spatial-halo {
-  opacity: 1;
+  opacity: .95;
   stroke: var(--ng-accent);
 }
 
 .explore-graph .ex-spatial-rank {
-  font-family: var(--utility, Consolas, monospace);
-  paint-order: stroke;
-  stroke: #112f4bbd;
-  stroke-width: 1.65px;
-  stroke-linejoin: round;
+  font-family: "Segoe UI", "PingFang SC", system-ui, sans-serif;
+  stroke: none;
+  filter: drop-shadow(0 1px 1.5px rgba(18, 38, 86, 0.28));
   font-variant-numeric: tabular-nums;
 }
 
 /* 拖动时几何参数直接跟随手势。 */
 .explore-graph .ex-graph-3d .ex-spatial-ball {
+  filter: drop-shadow(0 5px 10px rgba(32, 64, 150, 0.16));
   transition: filter 160ms ease, stroke-width 160ms ease;
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-node:hover .ex-spatial-ball {
-  stroke-width: 2.2px;
-  filter: drop-shadow(0 4px 9px rgba(22, 69, 99, 0.28));
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 7px 14px rgba(49, 92, 230, 0.26));
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-node:focus-visible .ex-spatial-ball {
   stroke: var(--ng-accent);
-  stroke-width: 2.8px;
-  filter: drop-shadow(0 0 8px rgba(49, 92, 230, 0.48));
+  stroke-width: 2.2px;
+  filter: drop-shadow(0 0 10px rgba(49, 92, 230, 0.44));
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"] .ex-spatial-ball {
-  stroke-width: 1.8px;
-  filter: drop-shadow(0 3px 6px rgba(182, 104, 45, 0.31));
+  stroke-width: 1.2px;
+  filter: drop-shadow(0 6px 14px rgba(214, 114, 31, 0.34));
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"]:focus-visible .ex-spatial-ball {
@@ -768,15 +768,15 @@
 }
 
 .explore-graph[data-graph-mode="3d"] .ex-legend-local::before {
-  border-color: #255c77;
-  background: radial-gradient(circle at 34% 27%, #e9ffff 0%, #116082 48%, #10375a 100%);
-  box-shadow: 0 1px 3px rgba(22, 69, 99, 0.28);
+  border-color: #2b52c9;
+  background: radial-gradient(circle at 35% 28%, #b8d6ff 0%, #588af6 36%, #315ce6 72%, #2040b0 100%);
+  box-shadow: 0 2px 4px rgba(49, 92, 230, 0.24);
 }
 
 .explore-graph[data-graph-mode="3d"] .ex-legend-external::before {
-  border-color: #576b7e;
+  border-color: #8ea4bc;
   border-style: dashed;
-  background: radial-gradient(circle at 34% 27%, #f6f8fa 0%, #a5b4c2 52%, #536575 100%);
+  background: radial-gradient(circle at 35% 28%, #ffffff 0%, #e5eef7 42%, #b5c7db 100%);
 }
 
 /* ==========================================================================
