@@ -5,12 +5,16 @@ wrapper strokes are rendered before the parser sees the page.
 """
 from pathlib import Path
 import pymupdf
+import pytest
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
 def crop(filename,page,box):
-    with pymupdf.open(ROOT/'data/samples'/filename) as source:
+    path = ROOT/'data/samples'/filename
+    if not path.exists():
+        pytest.skip(f'Optional local sample unavailable: {filename}')
+    with pymupdf.open(path) as source:
         return source[page-1].get_pixmap(dpi=288,clip=pymupdf.Rect(box)).tobytes('png')
 
 
@@ -56,7 +60,10 @@ def fixture(kind,erase=None):
 
 def ascii_sum_fixture():
     """Derived (x_i-y_i)^2 summand from original source crops; not a paper claim."""
-    with pymupdf.open(ROOT/'data/samples/UnderstandingDeepLearning_02_09_26_C.pdf') as source,pymupdf.open() as pdf:
+    source_path = ROOT/'data/samples/UnderstandingDeepLearning_02_09_26_C.pdf'
+    if not source_path.exists():
+        pytest.skip('Optional local sample unavailable: UnderstandingDeepLearning_02_09_26_C.pdf')
+    with pymupdf.open(source_path) as source,pymupdf.open() as pdf:
         p=source[32];page=pdf.new_page(width=p.rect.width,height=p.rect.height)
         page.insert_image(page.rect,stream=p.get_pixmap(dpi=288).tobytes('png'))
         tail=p.get_pixmap(dpi=288,clip=pymupdf.Rect(315,599,341,614)).tobytes('png')

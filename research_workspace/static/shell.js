@@ -126,6 +126,19 @@
           question: spec.question || '',
         },
       });
+    }, async onAskSelection(selection) {
+      if (activeModule !== 'manage' || controller !== mountedController || !selection?.documentId) return;
+      const snippet = String(selection.text || '').trim().slice(0, 360);
+      const question = `请依据《${selection.title || '当前文献'}》第 ${selection.page || 1} 页的以下原文片段进行解释，并结合论文上下文核对相关背景与结论：\n“${snippet}”`;
+      await activate('research', {
+        retainCurrent: true,
+        example: {
+          kind: 'qa',
+          documentIds: [selection.documentId],
+          title: '原文选段提问',
+          question,
+        },
+      });
     }, async onTranslate(selection) {
       if (activeModule !== 'manage' || controller !== mountedController) return;
       const originRevision = revision;
@@ -186,6 +199,7 @@
   returnButton?.addEventListener('click',returnToPrevious);
   moduleReturnButton?.addEventListener('click',returnToPrevious);
   document.getElementById('modelSettingsButton').addEventListener('click',()=>window.ResearchModelSettings.open({api:bridge.api}));
+  document.getElementById('emptyExamplesButton')?.addEventListener('click',()=>document.getElementById('examplesButton')?.click());
   window.ResearchExamples?.mount({api:bridge.api, activate, onEvidence:bridge.onEvidence});
   window.addEventListener('research:model-configured',()=>{if(activeModule==='research') void controller?.refresh?.();});
   const dialog = document.getElementById('accountDialog');

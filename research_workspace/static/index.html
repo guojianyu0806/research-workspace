@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="/static/modern-theme.css?v=20261014-modern1">
   <link rel="stylesheet" href="/static/national-graph.css?v=20261225-roles-path1">
   <link rel="stylesheet" href="/static/national-research.css?v=20261225-table-chart1">
-  <link rel="stylesheet" href="/static/workspace-layout.css?v=20261213-review1">
+  <link rel="stylesheet" href="/static/workspace-layout.css?v=20261225-ux1">
   <script defer src="/static/notices.js?v=20261013-shared-notices1"></script>
   <script defer src="/static/navigation-motion.js?v=20261013-navigation-motion1"></script>
   <script defer src="/static/app.js?v=20261213-layout1"></script>
@@ -32,11 +32,11 @@
   <script defer src="/static/layout.js?v=20261225-table-chart1"></script>
   <script defer src="/static/references.js?v=20261017-author-year1"></script>
   <script defer src="/static/dedup.js?v=20261018-dedup1"></script>
-  <script defer src="/static/manage.js?v=20261225-table-chart1"></script>
+  <script defer src="/static/manage.js?v=20261225-ux1"></script>
   <script defer src="/static/research.js?v=20261225-table-chart1"></script>
   <script defer src="/static/model-settings.js?v=20261017-current-model1"></script>
   <script defer src="/static/examples.js?v=20261209-national4"></script>
-  <script defer src="/static/shell.js?v=20261225-table-chart1"></script>
+  <script defer src="/static/shell.js?v=20261225-ux1"></script>
 </head>
 <body class="reader-active">
   <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -146,7 +146,10 @@
           <span class="eyebrow">YOUR RESEARCH STARTS HERE</span>
           <h2>从一篇论文开始</h2>
           <p>导入 PDF，阅读原文，<br>查找可回到出处的证据。</p>
-          <button class="button button-primary" id="emptyUploadButton" type="button"><svg class="icon"><use href="#i-upload"></use></svg>导入第一篇论文</button>
+          <div class="empty-actions">
+            <button class="button button-primary" id="emptyUploadButton" type="button"><svg class="icon"><use href="#i-upload"></use></svg>导入第一篇论文</button>
+            <button class="button button-secondary" id="emptyExamplesButton" type="button" aria-haspopup="dialog">打开演示示例</button>
+          </div>
           <span class="empty-footnote">文件不会在这里被修改或覆盖</span>
         </div>
         <div class="reader-page-placeholder" id="pagePlaceholder" aria-hidden="true" hidden></div>

@@ -7,6 +7,7 @@ from research_workspace.layout import LayoutService
 from research_workspace.library import Library
 
 SOURCE=Path(__file__).resolve().parents[1]/'data/samples/UnderstandingDeepLearning_02_09_26_C.pdf'
+pytestmark = pytest.mark.skipif(not SOURCE.exists(), reason='Optional local sample unavailable: UnderstandingDeepLearning_02_09_26_C.pdf')
 
 
 def test_real_permutation_and_scripted_matrix():

@@ -41,7 +41,7 @@
   function mount(container, options = {}) {
     if (!container || typeof options.api !== "function") throw new Error("文献管理需要容器和api方法。");
     instances.get(container)?.destroy();
-    const { api, onEvidence, onTranslate, refreshLibrary } = options;
+    const { api, onEvidence, onTranslate, onAskSelection, refreshLibrary } = options;
     const prefix = `research-manage-${++sequence}`;
     let alive = true;
     let refreshEpoch = 0;
@@ -254,6 +254,39 @@
       if (activeTab === "text" && !currentPage && !pageLoading) await loadPage(1);
     }
 
+    function formatCitation(doc, style) {
+      const titleText = String(doc.title || doc.filename || "Untitled").trim();
+      const authorList = (Array.isArray(doc.authors) ? doc.authors : []).map(a => String(a || "").trim()).filter(Boolean);
+      const arxivMatch = `${doc.filename || ""} ${titleText}`.match(/\b(\d{4}\.\d{4,5}(?:v\d+)?)\b/i);
+      const arxivId = arxivMatch ? arxivMatch[1] : "";
+      const yearMatch = arxivId ? `20${arxivId.slice(0, 2)}` : (doc.created_at ? String(doc.created_at).slice(0, 4) : "");
+      if (style === "bibtex") {
+        const firstAuthor = (authorList[0] || "paper").toLowerCase().replace(/[^a-z0-9]+/g, "") || "paper";
+        const key = `${firstAuthor}${yearMatch || "nd"}${titleText.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 10) || "ref"}`;
+        const fields = [`  title = {${titleText}}`];
+        if (authorList.length) fields.push(`  author = {${authorList.join(" and ")}}`);
+        if (yearMatch) fields.push(`  year = {${yearMatch}}`);
+        if (arxivId) fields.push(`  eprint = {${arxivId}}`, `  archivePrefix = {arXiv}`);
+        else if (doc.filename) fields.push(`  note = {Local PDF: ${doc.filename}}`);
+        return `@misc{${key},\n${fields.join(",\n")}\n}`;
+      }
+      const authorsStr = authorList.length ? `${authorList.slice(0, 3).join(", ")}${authorList.length > 3 ? ", et al." : ""}. ` : "";
+      const venue = arxivId ? `arXiv:${arxivId}` : (doc.filename || "本地文献");
+      return `${authorsStr}${titleText}[EB/OL]. ${venue}${yearMatch ? `, ${yearMatch}` : ""}.`;
+    }
+    async function copyCitation(doc, style) {
+      const text = formatCitation(doc, style);
+      const label = style === "bibtex" ? "BibTeX" : "GB/T 7714";
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+          showNotice(`已复制 ${label} 引文草稿，正式引用前请核对年份与出版信息。`);
+          return;
+        }
+      } catch { /* Fallback below. */ }
+      window.prompt(`请手动复制以下 ${label} 引文草稿：`, text);
+    }
+
     function renderMetadata(doc) {
       const layout = el("div", "rm-metadata-layout");
       const card = el("section", "rm-card");
@@ -270,7 +303,13 @@
 
       const save = btn("保存资料", null, "rm-button rm-primary");
       save.type = "submit";
-      form.append(save);
+      const formActions = el("div", "rm-actions");
+      formActions.append(
+        save,
+        btn("复制 BibTeX", () => copyCitation(doc, "bibtex"), "rm-small-button"),
+        btn("复制 GB/T 7714", () => copyCitation(doc, "gbt7714"), "rm-small-button"),
+      );
+      form.append(formActions);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         act(save, async () => {
@@ -937,7 +976,16 @@
           translate.addEventListener("mousedown", (event) => event.preventDefault());
           translate.disabled = typeof onTranslate !== "function";
           nextTranslateButtons.set(block.id, translate);
-          actions.append(preview, evidenceButton(evidence, "定位原文"), translate);
+          const ask = btn("针对此段提问", () => act(ask, async () => {
+            if (typeof onAskSelection !== "function") throw new Error("当前未连接问答任务入口。");
+            if (invalidSelection) throw new Error("请只在同一个文本块内选择要提问的文字。");
+            if (selection && selection.blockId !== block.id) throw new Error("选中文字来自另一文本块，请点击对应文本块的提问按钮，或取消选择。");
+            const picked = selection?.blockId === block.id ? selection.text : block.text;
+            await onAskSelection({ documentId: doc.id, title: doc.title || doc.filename, page: result.page, text: picked });
+          }), "rm-small-button");
+          ask.addEventListener("mousedown", (event) => event.preventDefault());
+          ask.disabled = typeof onAskSelection !== "function";
+          actions.append(preview, evidenceButton(evidence, "定位原文"), ask, translate);
           article.append(heading, text); list.append(article);
         });
         fragment.append(list, nextPreview.element);

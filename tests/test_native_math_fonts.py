@@ -10,6 +10,7 @@ from research_workspace.formula_geometry import _atom, extract_display_formulas,
 from research_workspace.native_math_fonts import recover_glyph_names
 
 SOURCE = Path(__file__).resolve().parents[1]/'data/samples/UnderstandingDeepLearning_02_09_26_C.pdf'
+NEED_SAMPLE = pytest.mark.skipif(not SOURCE.exists(), reason='Optional local sample unavailable: UnderstandingDeepLearning_02_09_26_C.pdf')
 
 
 def phi_glyphs(page):
@@ -26,6 +27,7 @@ def phi_glyphs(page):
     return values
 
 
+@NEED_SAMPLE
 @pytest.mark.parametrize('physical_page', [32, 33, 62, 462])
 def test_embedded_phi_identity_preserves_source_and_has_exact_font_evidence(physical_page):
     before = hashlib.sha256(SOURCE.read_bytes()).hexdigest()
@@ -62,6 +64,7 @@ class AlteredPage:
         return self.fonts if self.fonts is not None else self.page.get_fonts(**kwargs)
 
 
+@NEED_SAMPLE
 def test_ambiguous_trace_missing_embed_and_unmatched_origin_cannot_override():
     with pymupdf.open(SOURCE) as pdf:
         page = pdf[61]
@@ -84,6 +87,7 @@ def test_unknown_font_unicode_variant_remains_a_fallback():
     assert _atom({'char': 'ϕ', 'font': 'UnknownMath', 'flags': 0}) == r'\varphi'
 
 
+@NEED_SAMPLE
 def test_complete_equation_uses_verified_phi_without_changing_source_rows():
     with pymupdf.open(SOURCE) as pdf:
         values, audit = extract_display_formulas(pdf[31])

@@ -426,8 +426,8 @@ body > .notice-stack {
     gap: 8px 14px;
   }
   #moduleRoot .rs-dataset-bar .rs-upload-form { grid-column: 3; grid-row: 1; }
-  #moduleRoot .rs-dataset-preview:not(:has([open],.rs-example-source)) { grid-column: 2; grid-row: 1; }
-  #moduleRoot .rs-dataset-bar:has([open],.rs-example-source) > .rs-field { grid-column: 1 / 3; }
+  #moduleRoot .rs-dataset-preview:not(:has([open],.rs-example-source,.rs-table-provenance)) { grid-column: 2; grid-row: 1; }
+  #moduleRoot .rs-dataset-bar:has([open],.rs-example-source,.rs-table-provenance) > .rs-field { grid-column: 1 / 3; }
   #moduleRoot .rs-dataset-bar:has(> .rs-field[hidden]) .rs-upload-form { grid-column: 1 / -1; }
 }
 #moduleRoot .rs-chart-form .rs-radar-preset-button { flex: 1 0 auto; padding-inline: 6px; }
@@ -472,4 +472,11 @@ body > .notice-stack {
   #moduleRoot .rs-chart-form .rs-input:not([type=checkbox]) { min-height: 44px; }
   #moduleRoot .rs-chart-form .rs-radar-preset-button { min-height: 44px; }
   #moduleRoot .rs-chart-output .rs-radar-quick-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
+}
+
+.reader-empty .empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }

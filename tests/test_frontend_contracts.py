@@ -1132,4 +1132,15 @@ def test_graph_roles_and_shortest_path_evolution_compare_wiring():
     assert "nextPathNodes" in graph_3d_js and "nextPathEdges" in graph_3d_js
 
 
+def test_ux_polish_empty_examples_bibtex_and_ask_selection():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    manage_js = (STATIC / "manage.js").read_text(encoding="utf-8")
+    shell_js = (STATIC / "shell.js").read_text(encoding="utf-8")
+    assert 'id="emptyExamplesButton"' in html
+    assert "emptyExamplesButton" in shell_js
+    assert "formatCitation" in manage_js and "bibtex" in manage_js and "gbt7714" in manage_js
+    assert "onAskSelection" in manage_js and "onAskSelection" in shell_js
+
+
+
 

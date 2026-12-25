@@ -20,7 +20,10 @@ def configuration(monkeypatch):
 
 
 def raster_page(filename,number,dpi=144):
-    with pymupdf.open(ROOT/'data/samples'/filename) as native:
+    path = ROOT/'data/samples'/filename
+    if not path.exists():
+        pytest.skip(f'Optional local sample unavailable: {filename}')
+    with pymupdf.open(path) as native:
         p=native[number-1];image=p.get_pixmap(dpi=dpi)
         pdf=pymupdf.open();scan=pdf.new_page(width=p.rect.width,height=p.rect.height)
         scan.insert_image(scan.rect,stream=image.tobytes('png'))
