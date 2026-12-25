@@ -3,6 +3,7 @@
 
   const namespace = "http://www.w3.org/2000/svg";
   const startYaw = .50, startPitch = .32;
+  const ground = -1.13;
   const minimumZoom = .4, maximumZoom = 4;
   let sceneSequence = 0;
 
@@ -34,6 +35,7 @@
   }
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const floorVisibility = pitch => clamp((Math.sin(pitch) - ground / 4.5) * 3, 0, 1);
 
   // Camera space is right-handed. Positive depth points toward the eye.
   // Even the corners of the unit cube stay well behind the near plane.
@@ -63,6 +65,12 @@
       top = Math.min(top, p.y); bottom = Math.max(bottom, p.y);
       rim = Math.max(rim, radius(entries[i], p, 1));
     });
+    // Leave some room for the ground in compact layouts, without letting a
+    // distant floor shrink a tall collection or displace a view from below.
+    if (entries.length) {
+      const floorY = project([0, ground, 0]).y;
+      bottom += clamp(floorY - bottom, 0, .5) * floorVisibility(pitch);
+    }
     const padding = rim + (width < 480 ? 12 : 30);
     const size = Math.min(
       Math.max(1, width - 2 * padding) / Math.max(1.4, right - left),
@@ -90,7 +98,8 @@
       for (let turn = 0; turn < 24; turn++) {
         const yaw = (turn + .5) * Math.PI / 12;
         const { points } = frame(entries, view, yaw, pitch, 1);
-        let score = pitch < 0 ? 1 : 0;
+        // Prefer a visible floor unless a lower viewpoint resolves significant overlap.
+        let score = pitch < 0 ? entries.length * 2 : 0;
         for (let i = 1; i < points.length; i++) {
           const a = points[i];
           for (let j = 0; j < i; j++) {
@@ -206,7 +215,8 @@
       ].join(" ");
     }
 
-    const curve = Math.min(14, distance * .12);
+    // Depth separation opens the arc while reciprocal links stay on opposite sides.
+    const curve = Math.min(42, distance * (.12 + .04 * Math.abs(a.depth - b.depth)));
     const control = {
       x: (a.x + b.x) / 2 + nx * curve,
       y: (a.y + b.y) / 2 + ny * curve,
@@ -220,24 +230,21 @@
       };
     }
 
-    let low = 0, high = 1;
-    for (let i = 0; i < 32; i += 1) {
-      const mid = (low + high) / 2;
-      const p = point(mid);
-      if (Math.hypot(p.x - a.x, p.y - a.y) < sourceRadius) low = mid;
-      else high = mid;
+    // In chord coordinates the curve is (distance*t, 2*curve*t*(1-t)).
+    // Its symmetry lets both rims use the same squared-distance search, with
+    // no temporary points or square roots inside the per-frame clipping loop.
+    function trim(radius) {
+      let low = 0, high = 1;
+      for (let i = 0; i < 32; i++) {
+        const t = (low + high) / 2;
+        const x = distance * t, y = 2 * curve * t * (1 - t);
+        if (x * x + y * y < radius * radius) low = t;
+        else high = t;
+      }
+      return (low + high) / 2;
     }
-    const t0 = (low + high) / 2;
-
-    low = 0;
-    high = 1;
-    for (let i = 0; i < 32; i += 1) {
-      const mid = (low + high) / 2;
-      const p = point(mid);
-      if (Math.hypot(p.x - b.x, p.y - b.y) > targetRadius) low = mid;
-      else high = mid;
-    }
-    const t1 = (low + high) / 2;
+    const t0 = trim(sourceRadius);
+    const t1 = 1 - trim(targetRadius);
 
     const start = point(t0);
     const end = point(t1);
@@ -273,29 +280,40 @@
     const labelLayer = svgElement("g", { class: "ex-spatial-labels", "aria-hidden": "true", "pointer-events": "none" });
     svg.append(defs, floor, edgeLayer, nodeLayer, labelLayer);
 
-    // Cool key light above the rank, warm focal material and reflected rim.
-    const gradients = {
-      local: ["#e9ffff", "#50c5d2", "#116082", "#10375a", "#4a9fb8"],
-      external: ["#ffffff", "#b4c5da", "#526986", "#304765", "#9eb1c8"],
-      active: ["#fff9d8", "#ffca69", "#ae5719", "#79370d", "#ffc270"],
-    };
-    for (const [kind, colors] of Object.entries(gradients)) {
-      const gradient = svgElement("radialGradient", {
-        id: `${id}-${kind}`, cx: "50%", cy: "50%", fx: "30%", fy: "12%", r: "50%",
-      });
-      [0, 22, 49, 87, 100].forEach((offset, index) => {
-        gradient.append(svgElement("stop", { offset: `${offset}%`, "stop-color": colors[index] }));
-      });
+    const decorative = { "aria-hidden": "true", "pointer-events": "none" };
+    function radial(name, stops, attributes = {}) {
+      const gradient = svgElement("radialGradient", { id: `${id}-${name}`, ...attributes });
+      for (const [offset, color, opacity = 1] of stops) {
+        gradient.append(svgElement("stop", {
+          offset: `${offset}%`, "stop-color": color, "stop-opacity": opacity,
+        }));
+      }
       defs.append(gradient);
     }
-    const shadowFill = svgElement("radialGradient", { id: `${id}-shadow` });
-    for (const offset of [0, 100]) {
-      shadowFill.append(svgElement("stop", { offset: `${offset}%`, "stop-color": "#173957",
-        "stop-opacity": offset ? 0 : 1 }));
-    }
-    defs.append(shadowFill);
 
-    const ground = -1.13;
+    // A fixed studio light keeps the highlight above the rank as the camera turns.
+    const materials = {
+      local: ["#b6fcf6", "#44c7c7", "#127893", "#124164", "#0e3958"],
+      external: ["#f3f9ff", "#bdcfe3", "#6884a1", "#405673", "#344966"],
+      active: ["#fff4c4", "#ffcb64", "#d77a23", "#914413", "#71320f"],
+    };
+    for (const [kind, colors] of Object.entries(materials)) {
+      radial(kind, [0, 22, 47, 82, 100].map((offset, i) => [offset, colors[i]]),
+        { fx: "31%", fy: "19%" });
+    }
+    radial("specular", [[0, "#fff", .98], [42, "#fff", .78], [100, "#fff", 0]]);
+    radial("rim", [[76, "#e4faff", 0], [92, "#ecffff", .19], [98, "#fff", .68], [100, "#fff", .15]]);
+    radial("bounce", [[0, "#fff", .48], [60, "#f2fbff", .21], [100, "#fff", 0]]);
+    radial("shadow", [[0, "#123a59", .96], [37, "#204d77", .47], [100, "#315c87", 0]]);
+    radial("field", [[0, "#9dc8ea", .38], [58, "#c6e1f7", .27], [100, "#effaff", 0]]);
+
+    const field = svgElement("ellipse", { fill: `url(#${id}-field)`, ...decorative });
+    const rings = [.54, 1.08, 1.62].map((radius, index) => ({
+      radius, ring: svgElement("ellipse", {
+        class: "ex-spatial-contour", opacity: .31 - index * .075, fill: "none", ...decorative,
+      }),
+    }));
+    floor.append(field, ...rings.map(({ ring }) => ring));
     const grid = [];
     for (let index = -6; index <= 6; index += 1) {
       const axis = index * .27;
@@ -303,19 +321,37 @@
       grid.push([[axis, ground, -1.62], [axis, ground, 1.62]]);
     }
     const gridLines = grid.map((_, i) => svgElement("line", {
-      stroke: "#7195b4", opacity: .23 - Math.abs(Math.floor(i / 2) - 6) * .026,
+      stroke: "#608bb5", "stroke-width": .8, opacity: .21 - Math.abs(Math.floor(i / 2) - 6) * .027,
     }));
     floor.append(...gridLines);
 
     const peak = graph.nodes.reduce((best, paper) => Math.max(best, safePageRank(paper.pagerank)), .001);
     const nodes = new Map(graph.nodes.map((paper) => {
       const kind = paper.kind === "external_metadata" ? "external" : "local";
-      const name = paper.rank == null ? paper.title : `局域排名 ${paper.rank}，${paper.title}`;
+      const caption = paper.rank == null ? paper.title : `局域排名 ${paper.rank}，${paper.title}`;
+      const name = paper.structural_role_label ? `${caption}，${paper.structural_role_label}` : caption;
       const group = action(svgElement("g", { class: "ex-spatial-node" }), name, () => onNode(paper.id), signal);
       const circle = svgElement("circle", { class: "ex-spatial-ball", "stroke-width": "1.25" });
       const shadow = svgElement("circle", { r: 1, fill: `url(#${id}-shadow)` });
-      floor.append(shadow);
-      const halo = svgElement("circle", { class: "ex-spatial-halo", fill: "none", "pointer-events": "none" });
+      const stem = svgElement("line", { class: "ex-spatial-stem", ...decorative });
+      floor.append(shadow, stem);
+      // Unit coordinates let all optical layers follow the projected radius in one write.
+      const optics = svgElement("g", { class: "ex-spatial-optics", ...decorative });
+      optics.append(
+        svgElement("ellipse", { rx: .54, ry: .16, cy: .72, fill: `url(#${id}-bounce)`, ...decorative }),
+        svgElement("circle", { r: .985, fill: `url(#${id}-rim)`, ...decorative }),
+        svgElement("ellipse", {
+          rx: .38, ry: .18, transform: "translate(-.31 -.55) rotate(-27)",
+          fill: `url(#${id}-specular)`, ...decorative,
+        }),
+      );
+      if (["foundational", "bridge", "frontier", "survey_frontier"].includes(paper.structural_role)) {
+        optics.append(svgElement("circle", {
+          r: 1.13, pathLength: 100, fill: "none", class: "ex-spatial-role",
+          "data-role": paper.structural_role, ...decorative,
+        }));
+      }
+      const halo = svgElement("circle", { class: "ex-spatial-halo", fill: "none", ...decorative });
       const rank = svgElement("text", {
         "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle", dy: ".34em",
         class: "ex-spatial-rank", fill: "#fff", "font-weight": "700",
@@ -325,11 +361,11 @@
       const text = svgElement("text", { "text-anchor": "middle", dy: ".34em" });
       title.append(plate, text);
       group.dataset.nodeId = paper.id;
-      group.append(circle, halo, rank);
+      group.append(circle, optics, halo, rank);
       nodeLayer.append(group);
       labelLayer.append(title);
       const radius = 12 + 16 * Math.sqrt(safePageRank(paper.pagerank) / peak);
-      return [paper.id, { paper, point: positions[paper.id], kind, group, circle, halo, shadow, rank, title, text, plate, radius }];
+      return [paper.id, { paper, point: positions[paper.id], kind, group, circle, optics, halo, shadow, stem, rank, title, text, plate, radius }];
     }));
 
     const edges = graph.edges.filter((edge) => nodes.has(edge.source) && nodes.has(edge.target)).map((edge, index) => {
@@ -350,17 +386,20 @@
         class: "ex-spatial-edge-line", fill: "none", stroke: "#68869b",
         "pointer-events": "none", "marker-end": `url(#${markerId})`,
       });
+      const glow = svgElement("path", { class: "ex-spatial-glow", fill: "none", ...decorative });
+      const flow = svgElement("path", { class: "ex-spatial-flow", fill: "none", ...decorative });
       group.dataset.edgeId = edge.id;
-      group.append(edgeDefs, hit, line);
+      group.append(edgeDefs, hit, line, glow, flow);
       edgeLayer.append(group);
-      return { edge, source, target, group, hit, line };
+      return { edge, source, target, group, hit, line, glow, flow };
     });
 
     let yaw = startYaw, pitch = startPitch, zoom = 1;
-    let nodeId = null, edgeId = null;
-    let pathNodes = new Set(), pathEdges = new Set();
+    let hasSelection = false;
     let hoveredNodeId = null, focusedNodeId = null;
-    let pointer = null, pendingFrame = 0, destroyed = false;
+    const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)");
+    const minSpeed = .00008, maxSpeed = .005, decayMs = 120; // radians per millisecond
+    let pointer = null, coast = null, pendingFrame = null, dirty = false, destroyed = false;
     let paintedOrder = [...nodes.values()];
     const entries = [...nodes.values()];
     let view = null, home = null, rotated = false;
@@ -402,6 +441,42 @@
       }, { signal });
     }
 
+    // Selection is independent of camera motion. Cache the one-hop neighborhood
+    // and the highlighted edges so the render loop only updates their geometry.
+    function select(nodeId, edgeId, pathNodes, pathEdges) {
+      const hasPath = pathEdges.size > 0 || pathNodes.size > 0;
+      hasSelection = nodeId != null || edgeId != null || hasPath;
+      const selected = new Set(pathNodes);
+      const neighbors = new Set();
+      if (nodeId != null) selected.add(nodeId);
+      for (const item of edges) {
+        const { edge, group } = item;
+        const active = edge.id === edgeId || pathEdges.has(edge.id);
+        const outgoing = !hasPath && nodeId != null && edge.source === nodeId;
+        const incoming = !hasPath && nodeId != null && edge.target === nodeId;
+        if (active) {
+          selected.add(edge.source);
+          selected.add(edge.target);
+        }
+        if (outgoing) neighbors.add(edge.target);
+        if (incoming) neighbors.add(edge.source);
+        item.active = active;
+        item.related = outgoing || incoming;
+        group.setAttribute("aria-pressed", String(active));
+        group.dataset.relation = outgoing && incoming ? "self" : outgoing ? "outgoing" : incoming ? "incoming" : "";
+      }
+      for (const entry of entries) {
+        const active = selected.has(entry.paper.id);
+        entry.active = active;
+        entry.muted = hasSelection && !active && !neighbors.has(entry.paper.id);
+        entry.group.setAttribute("aria-pressed", String(active));
+        entry.circle.setAttribute("fill", `url(#${id}-${active ? "active" : entry.kind})`);
+        entry.circle.setAttribute("stroke", active ? "#a65229" : entry.kind === "external" ? "#576b7e" : "#255c77");
+        entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "4 2" : "none");
+        entry.title.classList.toggle("is-active", active);
+      }
+    }
+
     function draw() {
       const { points, project } = frame(entries, view, yaw, pitch, zoom);
       grid.forEach(([from, to], index) => {
@@ -412,9 +487,25 @@
 
       // Project the two local ground-plane tangents to form a shadow ellipse.
       // Its footprint spreads and softens with clearance above the plane.
-      const incidence = Math.sin(pitch) - ground / 4.5;
-      floor.setAttribute("opacity", clamp(incidence * 3, 0, 1));
-      function groundShadow({ point: [x, y, z], screen, shadow }) {
+      floor.setAttribute("opacity", floorVisibility(pitch));
+      // A world-space circle projects to an ellipse. Its near and far extrema
+      // lie on the camera depth axis, with a horizontal scale equal to their
+      // geometric mean. This keeps the rings on the grid, even at steep pitch.
+      const center = project([0, ground, 0]);
+      const sy = Math.sin(yaw), cy = Math.cos(yaw);
+      const unit = (project([cy, ground, -sy]).x - center.x) / center.scale;
+      function contour(el, radius) {
+        const near = project([sy * radius, ground, cy * radius]);
+        const far = project([-sy * radius, ground, -cy * radius]);
+        el.setAttribute("cx", center.x);
+        el.setAttribute("cy", (near.y + far.y) / 2);
+        el.setAttribute("rx", radius * unit * Math.sqrt(near.scale * far.scale));
+        el.setAttribute("ry", Math.abs(near.y - far.y) / 2);
+      }
+      contour(field, 1.96);
+      for (const { ring, radius } of rings) contour(ring, radius);
+
+      function groundShadow({ point: [x, y, z], screen, shadow, stem, active }, muted) {
         const clearance = y - ground;
         const origin = project([x, ground, z]);
         const u = project([x + .01, ground, z]), v = project([x, ground, z + .01]);
@@ -423,31 +514,37 @@
         const matrix = [u.x - origin.x, u.y - origin.y, v.x - origin.x, v.y - origin.y]
           .map(axis => axis * factor);
         shadow.setAttribute("transform", `matrix(${matrix.join(" ")} ${origin.x} ${origin.y})`);
-        shadow.setAttribute("opacity", .28 / (1 + clearance * 3));
+        shadow.setAttribute("opacity", (muted ? .12 : .38) / (1 + clearance * 2.2));
+        // Project the vertical segment through the same camera as the shadow.
+        const dx = origin.x - screen.x, dy = origin.y - screen.y;
+        const t = screen.radius / Math.max(screen.radius, Math.hypot(dx, dy));
+        stem.setAttribute("x1", screen.x + t * dx);
+        stem.setAttribute("y1", screen.y + t * dy);
+        stem.setAttribute("x2", origin.x);
+        stem.setAttribute("y2", origin.y);
+        stem.setAttribute("opacity", muted ? .07 : active ? .54 : .24);
+        stem.setAttribute("stroke", active ? "#b6682d" : "#476e98");
       }
 
-      const activeEdge = edges.find(({ edge }) => edge.id === edgeId)?.edge;
-      const hasPath = pathEdges.size > 0 || pathNodes.size > 0;
       entries.forEach((entry, i) => {
         entry.screen = points[i];
-        groundShadow(entry);
-        const { x, y } = entry.screen;
-        const onPath = pathNodes.has(entry.paper.id);
-        const active = entry.paper.id === nodeId || activeEdge?.source === entry.paper.id || activeEdge?.target === entry.paper.id || onPath;
-        entry.group.setAttribute("transform", `translate(${x} ${y})`);
-        entry.group.setAttribute("aria-pressed", String(Boolean(active)));
-        entry.circle.setAttribute("r", entry.screen.radius);
-        entry.circle.setAttribute("fill", `url(#${id}-${active ? "active" : entry.kind})`);
-        entry.circle.setAttribute("stroke", active ? "#a65229" : entry.kind === "external" ? "#576b7e" : "#255c77");
-        entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "4 2" : "none");
-        entry.halo.setAttribute("r", entry.screen.radius + 4);
-        entry.rank.setAttribute("font-size", clamp(entry.screen.radius * .85, 11, 16));
+        const { x, y, depth, radius } = entry.screen;
         const hovered = entry.paper.id === hoveredNodeId || entry.paper.id === focusedNodeId;
-        const overview = nodeId == null && edgeId == null && !hasPath &&
+        const muted = entry.muted && !hovered;
+        const proximity = clamp(.5 + depth / 3, 0, 1);
+        groundShadow(entry, muted);
+        entry.group.setAttribute("transform", `translate(${x} ${y})`);
+        entry.group.setAttribute("opacity", muted ? .27 + .17 * proximity :
+          entry.active || hovered ? 1 : .82 + .18 * proximity);
+        entry.circle.setAttribute("r", radius);
+        entry.optics.setAttribute("transform", `scale(${radius})`);
+        entry.optics.setAttribute("opacity", .63 + .37 * proximity);
+        entry.halo.setAttribute("r", radius + 4);
+        entry.rank.setAttribute("font-size", clamp(radius * .85, 11, 16));
+        const overview = !hasSelection &&
           entry.paper.rank > 0 && entry.paper.rank <= (view.width < 600 ? 1 : 3);
-        entry.priority = hovered ? 3 : active ? 2 : overview ? 1 : 0;
+        entry.priority = hovered ? 3 : entry.active ? 2 : overview ? 1 : 0;
         entry.title.setAttribute("visibility", "hidden");
-        entry.title.classList.toggle("is-active", Boolean(active));
         entry.title.classList.toggle("is-hovered", hovered);
       });
       placeTitles(entries, view);
@@ -463,7 +560,7 @@
         paintedOrder = depthOrder;
       }
 
-      for (const { edge, source, target, group, hit, line } of edges) {
+      for (const { edge, source, target, hit, line, glow, flow, active, related } of edges) {
         const a = source.screen, b = target.screen;
         const shape = citationPath(
           a,
@@ -471,36 +568,69 @@
           edge.source === edge.target,
           String(edge.source) < String(edge.target) ? 1 : -1,
         );
-        const onPathEdge = pathEdges.has(edge.id);
-        const active = edge.id === edgeId || onPathEdge;
-        group.setAttribute("aria-pressed", String(active));
         hit.setAttribute("d", shape);
         line.setAttribute("d", shape);
-        const outgoing = !hasPath && nodeId != null && edge.source === nodeId;
-        const incoming = !hasPath && nodeId != null && edge.target === nodeId;
-        group.dataset.relation = outgoing && incoming ? "self" : outgoing ? "outgoing" : incoming ? "incoming" : "";
-        const related = incoming || outgoing;
-        const dim = !related && !active && (nodeId != null || edgeId != null || hasPath);
+        if (active || related) glow.setAttribute("d", shape);
+        if (active) flow.setAttribute("d", shape);
+        const dim = !related && !active && hasSelection;
         const depth = clamp((a.depth + b.depth) / 4 + .5, 0, 1);
         line.setAttribute("stroke-width", active ? 3 : related ? 2.2 : 1.25 + .55 * depth);
-        line.setAttribute("opacity", dim ? .19 : active || related ? 1 : .64 + .29 * depth);
+        line.setAttribute("opacity", dim ? .09 + .11 * depth : active || related ? 1 : .51 + .36 * depth);
       }
-    }
-
-    function scheduleDraw() {
-      if (pendingFrame || destroyed) return;
-      pendingFrame = requestAnimationFrame(() => { pendingFrame = 0; draw(); });
     }
 
     function rotate(horizontal, vertical) {
       rotated = true;
       yaw += horizontal;
       pitch = clamp(pitch + vertical, -Math.PI / 2 + .02, Math.PI / 2 - .02);
-      scheduleDraw();
+    }
+
+    // Share one frame between input and coasting. Integrating the exponential
+    // over elapsed time keeps travel consistent across different refresh rates.
+    function paint(time) {
+      pendingFrame = null;
+      if (destroyed) return;
+      if (coast && !reducedMotion?.matches) {
+        const elapsed = time - coast.time;
+        const dt = Number.isFinite(elapsed) ? Math.max(1, elapsed) : 1000 / 60;
+        coast.time = time;
+        const decay = Math.exp(-dt / decayMs);
+        const travel = decayMs * (1 - decay);
+        const before = pitch;
+        rotate(coast.vx * travel, coast.vy * travel);
+        coast.vx *= decay;
+        coast.vy = pitch === before ? 0 : coast.vy * decay;
+        if (Math.hypot(coast.vx, coast.vy) < minSpeed) coast = null;
+      } else {
+        coast = null;
+      }
+      dirty = false;
+      draw();
+      if (coast) pendingFrame = requestAnimationFrame(paint);
+    }
+
+    function scheduleDraw() {
+      if (destroyed) return;
+      dirty = true;
+      if (pendingFrame === null) pendingFrame = requestAnimationFrame(paint);
+    }
+
+    function brake() {
+      if (pointer) pointer.vx = pointer.vy = 0;
+      if (!coast) return;
+      coast = null;
+      if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+      pendingFrame = null;
+      // Preserve the last drag sample or selection if interrupted before paint.
+      if (dirty) {
+        dirty = false;
+        draw();
+      }
     }
 
     function setZoom(value) {
       if (destroyed) return;
+      brake();
       if (!Number.isFinite(value)) {
         throw new TypeError("缩放值必须是有限数值");
       }
@@ -510,21 +640,25 @@
     }
 
     svg.addEventListener("keydown", (event) => {
+      brake();
       const steps = { ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.14], ArrowDown: [0, .14] };
-      if (event.target !== svg || !(event.key in steps)) return;
+      if (event.target !== svg || !Object.hasOwn(steps, event.key)) return;
       event.preventDefault();
       rotate(...steps[event.key]);
+      scheduleDraw();
     }, { signal });
     svg.addEventListener("wheel", (event) => {
       event.preventDefault();
-      if (!Number.isFinite(event.deltaY) || event.deltaY === 0) return;
+      if (!Number.isFinite(event.deltaY) || event.deltaY === 0) return brake();
       setZoom(zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
     }, { passive: false, signal });
+    const eventTime = event => Number.isFinite(event.timeStamp) ? event.timeStamp : Date.now();
     svg.addEventListener("pointerdown", (event) => {
+      brake();
       if (pointer || event.button !== 0 || event.target.closest("[role=button]")) return;
       event.preventDefault();
       svg.focus({ preventScroll: true });
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, time: eventTime(event), vx: 0, vy: 0 };
       svg.setPointerCapture(event.pointerId);
       svg.classList.add("is-dragging");
     }, { signal });
@@ -534,19 +668,42 @@
       if (pointer && event.cancelable) event.preventDefault();
     }, { passive: false, signal });
     svg.addEventListener("pointermove", (event) => {
-      if (pointer?.id !== event.pointerId) return;
-      rotate((event.clientX - pointer.x) * .008, (event.clientY - pointer.y) * .008);
+      if (!pointer || pointer.id !== event.pointerId) return;
+      const now = eventTime(event);
+      const dt = Math.max(4, now - pointer.time);
+      const dx = (event.clientX - pointer.x) * .008;
+      const before = pitch;
+      rotate(dx, (event.clientY - pointer.y) * .008);
+      const dy = pitch - before;
+      // Smooth short, irregular pointer samples and cap unusually fast flicks.
+      const weight = 1 - Math.exp(-dt / 24);
+      const divisor = Math.max(dt, Math.hypot(dx, dy) / maxSpeed);
+      pointer.vx += (dx / divisor - pointer.vx) * weight;
+      pointer.vy += (dy / divisor - pointer.vy) * weight;
+      pointer.time = now;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
+      scheduleDraw();
     }, { signal });
-    function release(event) {
-      if (pointer?.id !== event.pointerId) return;
+    function release(event, allowCoast = false) {
+      if (!pointer || pointer.id !== event.pointerId) return;
+      const { vx, vy, time } = pointer;
       pointer = null;
       svg.classList.remove("is-dragging");
       if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+      const end = eventTime(event);
+      const pause = Math.max(0, end - time);
+      const strength = Math.exp(-pause / 45);
+      if (allowCoast && !reducedMotion?.matches && pause < 90 && Math.hypot(vx, vy) * strength > minSpeed) {
+        coast = { vx: vx * strength, vy: vy * strength, time: end };
+        if (pendingFrame === null) pendingFrame = requestAnimationFrame(paint);
+      }
     }
-    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) svg.addEventListener(name, release, { signal });
+    svg.addEventListener("pointerup", event => release(event, true), { signal });
+    svg.addEventListener("pointercancel", release, { signal });
+    svg.addEventListener("lostpointercapture", release, { signal });
 
+    select(null, null, new Set(), new Set());
     host.replaceChildren(svg);
     resize();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
@@ -555,10 +712,9 @@
     return {
       setSelection(nextNode, nextEdge, nextPathNodes = [], nextPathEdges = []) {
         if (destroyed) return;
-        nodeId = nextNode;
-        edgeId = nextEdge;
-        pathNodes = new Set(Array.isArray(nextPathNodes) ? nextPathNodes : []);
-        pathEdges = new Set(Array.isArray(nextPathEdges) ? nextPathEdges : []);
+        select(nextNode, nextEdge,
+          new Set(Array.isArray(nextPathNodes) ? nextPathNodes : []),
+          new Set(Array.isArray(nextPathEdges) ? nextPathEdges : []));
         scheduleDraw();
       },
       setZoom,
@@ -571,8 +727,9 @@
       destroy() {
         if (destroyed) return;
         destroyed = true;
-        cancelAnimationFrame(pendingFrame);
-        pendingFrame = 0;
+        if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+        pendingFrame = null;
+        coast = null;
         observer?.disconnect();
         controller.abort();
         const pointerId = pointer?.id;

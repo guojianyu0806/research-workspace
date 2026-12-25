@@ -390,6 +390,47 @@
 .explore-graph .ex-graph-3d {
   height: clamp(420px, 62dvh, 720px);
   touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.explore-graph .ex-graph-3d.is-dragging {
+  cursor: grabbing;
+}
+
+.explore-graph .ex-spatial-contour {
+  stroke: #5a8cb6;
+  stroke-width: .95px;
+}
+
+.explore-graph .ex-spatial-stem {
+  stroke-width: .8px;
+  stroke-linecap: round;
+}
+
+/* 与详情栏角色色一致。整环、双弧和短弧在灰度下也能区分。 */
+.explore-graph .ex-spatial-role {
+  stroke: var(--ng-ready);
+  stroke-width: .06;
+  opacity: .7;
+}
+
+.explore-graph .ex-spatial-role[data-role="bridge"] {
+  stroke: #c27923;
+  stroke-dasharray: 38 12;
+  stroke-dashoffset: 19;
+  stroke-width: .085;
+}
+
+.explore-graph .ex-spatial-role[data-role="frontier"],
+.explore-graph .ex-spatial-role[data-role="survey_frontier"] {
+  stroke: var(--ng-accent);
+  stroke-dasharray: 14 6;
+}
+
+.explore-graph .ex-spatial-node[aria-pressed="true"] .ex-spatial-role,
+.explore-graph .ex-spatial-node:focus-visible .ex-spatial-role {
+  opacity: 0;
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-node,
@@ -417,8 +458,10 @@
 .explore-graph .ex-spatial-rank {
   font-family: var(--utility, Consolas, monospace);
   paint-order: stroke;
-  stroke: #0b2e49a8;
-  stroke-width: 1.3px;
+  stroke: #112f4bbd;
+  stroke-width: 1.65px;
+  stroke-linejoin: round;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 拖动时几何参数直接跟随手势。 */
@@ -438,8 +481,8 @@
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"] .ex-spatial-ball {
-  stroke-width: 2.5px;
-  filter: drop-shadow(0 0 11px rgba(182, 104, 45, 0.42));
+  stroke-width: 1.8px;
+  filter: drop-shadow(0 3px 6px rgba(182, 104, 45, 0.31));
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-node[aria-pressed="true"]:focus-visible .ex-spatial-ball {
@@ -538,7 +581,41 @@
 .explore-graph .ex-graph-3d .ex-spatial-edge .ex-spatial-edge-line {
   stroke: var(--spatial-edge-color);
   stroke-linecap: round;
-  transition: stroke-width 150ms ease, opacity 150ms ease, filter 150ms ease;
+  transition: stroke 150ms ease;
+}
+
+/* 低透明度宽描边在主线两侧形成光带，不扩大点击区域。 */
+.explore-graph .ex-spatial-glow,
+.explore-graph .ex-spatial-flow {
+  display: none;
+  stroke-linecap: round;
+}
+
+.explore-graph .ex-spatial-edge:not([data-relation=""]) .ex-spatial-glow,
+.explore-graph .ex-spatial-edge[aria-pressed="true"] .ex-spatial-glow {
+  display: inline;
+  stroke: var(--spatial-edge-color);
+  stroke-width: 7px;
+  opacity: .11;
+}
+
+.explore-graph .ex-spatial-edge[aria-pressed="true"] .ex-spatial-glow {
+  stroke-width: 10px;
+  opacity: .16;
+}
+
+@keyframes ng-citation-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -116; }
+}
+
+.explore-graph .ex-spatial-edge[aria-pressed="true"] .ex-spatial-flow {
+  display: inline;
+  stroke: #fff5d3;
+  stroke-width: 1.6px;
+  stroke-dasharray: 10 106;
+  opacity: .9;
+  animation: ng-citation-flow 1.85s linear infinite;
 }
 
 .explore-graph .ex-graph-3d .ex-spatial-edge .ex-spatial-edge-arrow {
@@ -1375,6 +1452,11 @@
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
+  .explore-graph .ex-spatial-edge[aria-pressed="true"] .ex-spatial-flow {
+    display: none;
+    animation: none;
+  }
+
   .explore-graph,
   .explore-graph *,
   .explore-graph *::before,
