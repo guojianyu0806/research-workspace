@@ -748,6 +748,261 @@
         parent.append(item);
       }
     }
+    function renderGuardrailOverview(job, output, sources) {
+      const grounding = output?.grounding && typeof output.grounding === "object" ? output.grounding : null;
+      const agentTrace = Array.isArray(output?.agent_trace) ? output.agent_trace.filter(e => e && typeof e === "object") : [];
+      const resultTrace = Array.isArray(output?.trace) ? output.trace.filter(e => e && typeof e === "object") : [];
+      const allClaims = Array.isArray(output?.claims) && output.claims.length
+        ? output.claims
+        : (Array.isArray(output?.sections) ? output.sections.flatMap(sec => Array.isArray(sec?.claims) ? sec.claims : []) : []);
+      if (!grounding && !agentTrace.length && !allClaims.length) return null;
+
+      let supportedCount = 0;
+      let reviewedCount = 0;
+      let totalCitations = 0;
+      for (const [index, claim] of allClaims.entries()) {
+        const cites = Array.isArray(claim?.citations) ? claim.citations : [];
+        totalCitations += cites.length;
+        const review = reviewForClaim(claim, index, cites, sources, grounding);
+        if (review) {
+          reviewedCount += 1;
+          if (review.verdict === "supported") supportedCount += 1;
+        }
+      }
+
+      const pinnedSet = new Set();
+      for (const src of sources.values()) {
+        if (src?.document_id && src?.run_id) pinnedSet.add(`${src.document_id}:${src.run_id}`);
+      }
+      const pinnedCount = pinnedSet.size;
+      const attempts = Array.isArray(grounding?.attempts) ? grounding.attempts.filter(a => a && typeof a === "object") : [];
+      const repairs = Array.isArray(grounding?.claim_repairs) ? grounding.claim_repairs.filter(r => r && typeof r === "object") : [];
+      const interceptedProblems = [];
+      for (const attempt of attempts) {
+        if (Array.isArray(attempt.problems) && attempt.problems.length) {
+          for (const problem of attempt.problems) {
+            if (typeof problem === "string" && problem.trim()) {
+              interceptedProblems.push({ attempt: attempt.attempt, problem: problem.trim() });
+            }
+          }
+        }
+      }
+
+      const retrievalModeLabels = {
+        bm25_dense_rrf: "BM25 + BGE 向量 RRF",
+        bilingual_bm25_dense_rrf: "双语扩展 + BM25 + BGE RRF",
+        bm25_lexical: "BM25 词法检索",
+        bilingual_bm25_lexical: "双语扩展 + BM25 词法",
+      };
+      const retrievalMode = output?.retrieval?.mode;
+      const retrievalLabel = (typeof retrievalMode === "string" && retrievalModeLabels[retrievalMode]) || "";
+
+      const panel = node("section", "rs-guardrail-bar");
+      panel.setAttribute("aria-label", "四级抗幻觉核验与执行摘要");
+
+      const header = node("div", "rs-guardrail-head");
+      const titleGroup = node("div", "rs-guardrail-title-group");
+      const statusBadge = node("span", "rs-guardrail-badge");
+      if (output?.status === "insufficient_evidence") {
+        statusBadge.classList.add("is-caution");
+        statusBadge.textContent = "证据不足 · 保守拦截";
+      } else if (grounding?.status === "passed") {
+        statusBadge.classList.add("is-passed");
+        statusBadge.textContent = "四级核验通过";
+      } else {
+        statusBadge.classList.add("is-neutral");
+        statusBadge.textContent = "可溯源执行摘要";
+      }
+      titleGroup.append(statusBadge, node("strong", "rs-guardrail-heading", "抗幻觉护栏与版本溯源"));
+      header.append(titleGroup);
+
+      const metaTagParts = [];
+      if (typeof output?.prompt_version === "string" && output.prompt_version) metaTagParts.push(output.prompt_version);
+      if (typeof grounding?.claim_repair_prompt_version === "string" && grounding.claim_repair_prompt_version) {
+        metaTagParts.push(grounding.claim_repair_prompt_version);
+      }
+      if (metaTagParts.length) header.append(node("span", "rs-guardrail-version", metaTagParts.join(" · ")));
+      panel.append(header);
+
+      const metrics = node("div", "rs-guardrail-metrics");
+      const addMetric = (label, value, tone = "") => {
+        const chip = node("div", `rs-guardrail-metric${tone ? ` is-${tone}` : ""}`);
+        chip.append(node("span", "rs-guardrail-metric-label", label), node("strong", "rs-guardrail-metric-value", value));
+        metrics.append(chip);
+      };
+      if (allClaims.length) {
+        const verifyText = reviewedCount ? `${supportedCount}/${allClaims.length} 条原文支持` : `${allClaims.length} 条结论`;
+        addMetric("逐条原文核验", verifyText, reviewedCount && supportedCount === allClaims.length ? "ready" : "");
+      }
+      if (pinnedCount || sources.size) {
+        addMetric("锁定解析版本", `${pinnedCount || 1} 份版本 · ${sources.size} 处锚点`, "accent");
+      }
+      if (grounding) {
+        const hasSelfRepair = repairs.length > 0 || interceptedProblems.length > 0;
+        const repairText = hasSelfRepair
+          ? `${attempts.length || 1} 轮审核 · 拦截 ${interceptedProblems.length} / 修复 ${repairs.length}`
+          : `${attempts.length || 1} 轮审核 · 0 处拦截`;
+        addMetric("拦截与自修复", repairText, hasSelfRepair ? "evidence" : "");
+      }
+      if (agentTrace.length) {
+        const okCount = agentTrace.filter(e => e.status === "ok").length;
+        const totalMs = agentTrace.reduce((acc, e) => acc + (typeof e.elapsed_ms === "number" && Number.isFinite(e.elapsed_ms) && e.elapsed_ms >= 0 ? e.elapsed_ms : 0), 0);
+        addMetric("受控工具回执", `${okCount}/${agentTrace.length} 步${totalMs > 0 ? ` · ${totalMs} ms` : ""}`, "accent");
+      }
+      if (retrievalLabel) {
+        addMetric("证据检索通道", retrievalLabel);
+      }
+      if (metrics.childElementCount) panel.append(metrics);
+
+      const stages = node("ol", "rs-guardrail-stages");
+      const addStage = (stepNum, name, detailText, stateClass) => {
+        const li = node("li", `rs-guardrail-stage is-${stateClass}`);
+        li.append(
+          node("span", "rs-guardrail-stage-num", stepNum),
+          node("span", "rs-guardrail-stage-name", name),
+          node("span", "rs-guardrail-stage-detail", detailText),
+        );
+        stages.append(li);
+      };
+      const hasCoverage = Boolean(grounding?.response_coverage || (Array.isArray(grounding?.review_coverage) && grounding.review_coverage.length) || grounding?.coverage_method);
+      addStage("01", "固定版本证据召回", sources.size ? `锁定 ${pinnedCount || 1} 份解析 · ${sources.size} 处锚点` : "无可用正文锚点", sources.size ? "done" : "muted");
+      addStage("02", "独立引句绑定生成", allClaims.length ? `${allClaims.length} 条结论 · ${totalCitations} 处引句` : "未生成事实结论", allClaims.length ? "done" : "muted");
+      addStage(
+        "03",
+        "逐条审核与自修复",
+        repairs.length || interceptedProblems.length
+          ? `拦截 ${interceptedProblems.length} 处 · 局部修复 ${repairs.length} 条`
+          : (reviewedCount ? `全部 ${supportedCount}/${allClaims.length} 条支持` : (grounding?.status === "passed" ? "逐条审核通过" : "未触发或保守拦截")),
+        repairs.length || interceptedProblems.length ? "repaired" : (reviewedCount || grounding?.status === "passed" ? "done" : "muted"),
+      );
+      addStage(
+        "04",
+        "覆盖度复审放行",
+        hasCoverage
+          ? (grounding?.status === "passed" ? "覆盖度与完整性通过" : "已记录覆盖度核验")
+          : (output?.status === "insufficient_evidence" ? "按证据不足保守放行" : "按基础规则放行"),
+        hasCoverage && grounding?.status === "passed" ? "done" : (output?.status === "insufficient_evidence" ? "repaired" : "muted"),
+      );
+      panel.append(stages);
+
+      const hasAuditDetails = repairs.length > 0 || interceptedProblems.length > 0 || agentTrace.length > 0 || resultTrace.length > 0;
+      if (hasAuditDetails) {
+        const details = node("details", "rs-guardrail-details");
+        const summaryParts = [];
+        if (repairs.length) summaryParts.push(`局部修复 ${repairs.length} 条`);
+        if (interceptedProblems.length) summaryParts.push(`拦截问题 ${interceptedProblems.length} 处`);
+        if (agentTrace.length) summaryParts.push(`Agent 工具 ${agentTrace.length} 步`);
+        if (!summaryParts.length && resultTrace.length) summaryParts.push(`验证步骤 ${resultTrace.length} 步`);
+        details.append(node("summary", "", `展开核验拦截与执行轨迹（${summaryParts.join(" · ")}）`));
+
+        const body = node("div", "rs-guardrail-details-body");
+        if (repairs.length || interceptedProblems.length) {
+          const repairBlock = node("div", "rs-guardrail-subblock");
+          repairBlock.append(node("h5", "", "自动拦截与声明级局部自修复记录"));
+          const repairList = node("ol", "rs-guardrail-timeline");
+          const methodLabels = {
+            literal_supported_clause_projection: "字面支持子句投影",
+            model_local_rewrite: "固定原文局部重写",
+          };
+          for (const [idx, repair] of repairs.entries()) {
+            const li = node("li", "rs-timeline-item is-repaired");
+            const methodText = repair.repaired_claim_id === null
+              ? "限定条件移入范围说明"
+              : (methodLabels[repair.repair_method] || "声明级局部重写");
+            const targetPos = Number.isInteger(repair.result_claim_index)
+              ? `对应最终第 ${repair.result_claim_index + 1} 条结论`
+              : (Number.isInteger(repair.claim_index) ? `原第 ${repair.claim_index + 1} 条结论` : "局部结论");
+            const headRow = node("div", "rs-timeline-head");
+            headRow.append(
+              node("span", "rs-timeline-step", `修复 ${idx + 1}`),
+              node("strong", "", methodText),
+              node("span", "rs-timeline-chip", targetPos),
+            );
+            li.append(headRow);
+            if (typeof repair.rejection_reason === "string" && repair.rejection_reason.trim()) {
+              li.append(node("p", "rs-timeline-reason", `拦截原因：${repair.rejection_reason.trim()}`));
+            }
+            if (typeof repair.relocated_limitation === "string" && repair.relocated_limitation.trim()) {
+              li.append(node("p", "rs-timeline-reason", `移入说明：${repair.relocated_limitation.trim()}`));
+            }
+            repairList.append(li);
+          }
+          if (!repairs.length && interceptedProblems.length) {
+            for (const [idx, entry] of interceptedProblems.entries()) {
+              const li = node("li", "rs-timeline-item is-repaired");
+              const headRow = node("div", "rs-timeline-head");
+              headRow.append(
+                node("span", "rs-timeline-step", `第 ${entry.attempt || 1} 轮拦截`),
+                node("strong", "", `问题 #${idx + 1}`),
+              );
+              li.append(headRow, node("p", "rs-timeline-reason", entry.problem));
+              repairList.append(li);
+            }
+          }
+          repairBlock.append(repairList);
+          body.append(repairBlock);
+        }
+
+        if (agentTrace.length) {
+          const toolLabels = {
+            search_evidence: "检索原文证据",
+            build_citation_graph: "构建引用图谱",
+            search_arxiv: "检索 arXiv",
+            check_arxiv_updates: "检查订阅更新",
+            import_paper: "导入公开论文",
+            prepare_parse: "检查固定版本解析",
+          };
+          const statusLabelsMap = { ok: "已完成", error: "失败", waiting: "等待中" };
+          const toolBlock = node("div", "rs-guardrail-subblock");
+          toolBlock.append(node("h5", "", "Agent 受控工具调用轨迹"));
+          const timeline = node("ol", "rs-guardrail-timeline");
+          for (const [idx, entry] of agentTrace.entries()) {
+            const toolName = String(entry.tool || "未知工具");
+            const statusKey = String(entry.status || "unknown");
+            const li = node("li", `rs-timeline-item is-${statusKey === "ok" ? "ok" : statusKey === "error" ? "error" : "neutral"}`);
+            const headRow = node("div", "rs-timeline-head");
+            headRow.append(
+              node("span", "rs-timeline-step", `Step ${idx + 1}`),
+              node("strong", "", Object.hasOwn(toolLabels, toolName) ? toolLabels[toolName] : toolName),
+              node("span", "rs-timeline-chip", Object.hasOwn(statusLabelsMap, statusKey) ? statusLabelsMap[statusKey] : statusKey),
+            );
+            if (typeof entry.elapsed_ms === "number" && Number.isFinite(entry.elapsed_ms) && entry.elapsed_ms >= 0) {
+              headRow.append(node("span", "rs-timeline-chip", `${entry.elapsed_ms} ms`));
+            }
+            if (entry.cached === true) headRow.append(node("span", "rs-timeline-chip", "命中缓存"));
+            if (entry.reused === true) headRow.append(node("span", "rs-timeline-chip", "复用检查点"));
+            li.append(headRow);
+            const metaParts = [];
+            if (["bm25_dense_rrf", "bilingual_bm25_dense_rrf"].includes(entry.retrieval?.mode)) metaParts.push("BM25 + BGE + RRF");
+            else if (entry.retrieval?.mode === "bm25_lexical") metaParts.push("BM25 词法");
+            if (typeof entry.code === "string" && entry.code) metaParts.push(`状态码：${entry.code}`);
+            if (metaParts.length) li.append(node("p", "rs-timeline-reason", metaParts.join(" · ")));
+            timeline.append(li);
+          }
+          toolBlock.append(timeline);
+          body.append(toolBlock);
+        } else if (resultTrace.length) {
+          const stepBlock = node("div", "rs-guardrail-subblock");
+          stepBlock.append(node("h5", "", "验证与执行步骤"));
+          const timeline = node("ol", "rs-guardrail-timeline");
+          for (const [idx, step] of resultTrace.entries()) {
+            const li = node("li", "rs-timeline-item is-ok");
+            const headRow = node("div", "rs-timeline-head");
+            headRow.append(node("span", "rs-timeline-step", `Step ${idx + 1}`), node("strong", "", step.step || "验证步骤"));
+            li.append(headRow);
+            if (step.detail) li.append(node("p", "rs-timeline-reason", step.detail));
+            timeline.append(li);
+          }
+          stepBlock.append(timeline);
+          body.append(stepBlock);
+        }
+
+        details.append(body);
+        panel.append(details);
+      }
+
+      return panel;
+    }
     function renderResult(job) {
       const signature = job.translationPaging ? `${job.id}:translation:${job.translationPaging.revision}:${job.status}`
         : `${job.id}:${job.updated_at}:${job.completed_items?.length || 0}`;
@@ -867,6 +1122,8 @@
       if (isFutureWork) renderFutureVerification(resultArea, output);
       const excludedSections = new Map((isFutureWork ? futureDirections(output).excluded : []).map((direction) => [futureSectionIndex(direction), direction]));
       const sources = new Map((output.sources || []).map((source) => [source.evidence_id, source]));
+      const guardrailOverview = renderGuardrailOverview(job, output, sources);
+      if (guardrailOverview) resultArea.prepend(guardrailOverview);
       if (Array.isArray(output.claims) && output.claims.length) renderClaims(resultArea, output.claims, sources, output.grounding);
       else if (Array.isArray(output.sections) && output.sections.length) {
         let claimOffset = 0;

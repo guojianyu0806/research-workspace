@@ -1092,3 +1092,19 @@ console.log("OK");
     result = subprocess.run([NODE, "-e", script], **SUBPROCESS_KWARGS)
     assert result.returncode == 0, result.stderr or result.stdout
     assert result.stdout.strip() == "OK"
+
+
+def test_research_js_guardrail_overview_safe_dom_and_css_tokens():
+    source = (STATIC / "research.js").read_text(encoding="utf-8")
+    css = (STATIC / "national-research.css").read_text(encoding="utf-8")
+    fn = _extract_js_balanced_declaration(source, r"function\s+renderGuardrailOverview\s*\(")
+    assert "innerHTML" not in fn
+    assert "rs-guardrail-bar" in fn
+    assert "rs-guardrail-stages" in fn
+    assert "rs-guardrail-timeline" in fn
+    assert "claim_repairs" in fn
+    assert "agent_trace" in fn
+    assert "renderGuardrailOverview(job, output, sources)" in source
+    for token in (".rs-guardrail-bar", ".rs-guardrail-stages", ".rs-guardrail-timeline", ".rs-timeline-item"):
+        assert token in css
+

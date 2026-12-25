@@ -258,6 +258,274 @@
   font-weight: 600;
 }
 
+/* ==========================================================================
+   3.5 四级抗幻觉核验与自修复摘要条 + Agent 执行轨迹时间线
+   ========================================================================== */
+
+.rs-shell .rs-guardrail-bar {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--nr-line);
+  border-inline-start: 3.5px solid var(--nr-ready);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 65%);
+  box-shadow: 0 3px 10px rgba(28, 39, 64, 0.05);
+}
+
+.rs-shell .rs-guardrail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.rs-shell .rs-guardrail-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rs-shell .rs-guardrail-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.rs-shell .rs-guardrail-badge.is-passed {
+  background: var(--nr-ready-soft);
+  color: var(--nr-ready);
+  border: 1px solid #b5ded8;
+}
+
+.rs-shell .rs-guardrail-badge.is-caution {
+  background: var(--nr-evidence-soft);
+  color: var(--nr-evidence-strong);
+  border: 1px solid var(--nr-evidence-line);
+}
+
+.rs-shell .rs-guardrail-badge.is-neutral {
+  background: var(--nr-accent-soft);
+  color: var(--nr-accent);
+  border: 1px solid var(--nr-accent-line);
+}
+
+.rs-shell .rs-guardrail-heading {
+  font-size: 14px;
+  color: var(--nr-ink);
+}
+
+.rs-shell .rs-guardrail-version {
+  font-size: 12px;
+  color: var(--nr-muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.rs-shell .rs-guardrail-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.rs-shell .rs-guardrail-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--nr-line);
+  background: var(--nr-paper);
+  font-size: 12px;
+}
+
+.rs-shell .rs-guardrail-metric.is-ready {
+  border-color: #b5ded8;
+  background: var(--nr-ready-soft);
+}
+
+.rs-shell .rs-guardrail-metric.is-accent {
+  border-color: var(--nr-accent-line);
+  background: var(--nr-accent-soft);
+}
+
+.rs-shell .rs-guardrail-metric.is-evidence {
+  border-color: var(--nr-evidence-line);
+  background: var(--nr-evidence-soft);
+}
+
+.rs-shell .rs-guardrail-metric-label {
+  color: var(--nr-muted);
+}
+
+.rs-shell .rs-guardrail-metric-value {
+  color: var(--nr-ink);
+  font-weight: 700;
+}
+
+.rs-shell .rs-guardrail-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.rs-shell .rs-guardrail-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--nr-line);
+  background: var(--nr-surface);
+}
+
+.rs-shell .rs-guardrail-stage.is-done {
+  border-color: #c5e3de;
+  background: #f5fbfa;
+}
+
+.rs-shell .rs-guardrail-stage.is-repaired {
+  border-color: var(--nr-evidence-line);
+  background: #fffaf1;
+}
+
+.rs-shell .rs-guardrail-stage-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nr-accent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.rs-shell .rs-guardrail-stage.is-done .rs-guardrail-stage-num {
+  color: var(--nr-ready);
+}
+
+.rs-shell .rs-guardrail-stage.is-repaired .rs-guardrail-stage-num {
+  color: var(--nr-evidence-strong);
+}
+
+.rs-shell .rs-guardrail-stage-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--nr-ink);
+}
+
+.rs-shell .rs-guardrail-stage-detail {
+  font-size: 12px;
+  color: var(--nr-muted);
+  line-height: 1.4;
+}
+
+.rs-shell .rs-guardrail-details {
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--nr-line);
+}
+
+.rs-shell .rs-guardrail-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nr-accent);
+  padding: 4px 0;
+}
+
+.rs-shell .rs-guardrail-details summary:focus-visible {
+  outline: 2px solid var(--nr-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.rs-shell .rs-guardrail-details-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rs-shell .rs-guardrail-subblock h5 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--nr-ink);
+}
+
+.rs-shell .rs-guardrail-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-inline-start: 2px solid var(--nr-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rs-shell .rs-timeline-item {
+  position: relative;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--nr-line);
+  background: var(--nr-paper);
+}
+
+.rs-shell .rs-timeline-item.is-repaired {
+  border-color: var(--nr-evidence-line);
+  background: #fffcf6;
+}
+
+.rs-shell .rs-timeline-item.is-error {
+  border-color: #e8bcc4;
+  background: #fff7f8;
+}
+
+.rs-shell .rs-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12.5px;
+}
+
+.rs-shell .rs-timeline-step {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--nr-accent-soft);
+  color: var(--nr-accent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.rs-shell .rs-timeline-item.is-repaired .rs-timeline-step {
+  background: var(--nr-evidence-soft);
+  color: var(--nr-evidence-strong);
+}
+
+.rs-shell .rs-timeline-chip {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--nr-tint);
+  color: var(--nr-muted);
+}
+
+.rs-shell .rs-timeline-reason {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  color: var(--nr-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .rs-shell .rs-proposal {
   border: 1px solid #edd6b5;
   border-left: 3.5px solid var(--nr-evidence);
