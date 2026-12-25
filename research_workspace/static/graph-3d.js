@@ -291,26 +291,39 @@
       defs.append(gradient);
     }
 
-    // Softbox matte-satin porcelain shading: clean luminous midtones and baked ambient rim lift.
+    // Studio matte-ceramic mineral shading: role-aware architectural palette with wide softbox diffusion.
     const materials = {
-      local: ["#b8d6ff", "#6596f7", "#315ce6", "#2040b0", "#2d52cc"],
-      external: ["#ffffff", "#eaf1f8", "#c2d2e3", "#98aec5", "#a9bdd3"],
-      active: ["#fff1d4", "#ffba5c", "#e87e22", "#be5512", "#d4671c"],
+      foundational: ["#d6f2ec", "#5bb3a6", "#1d7a70", "#13524c", "#216b63"],
+      bridge: ["#d8e6ff", "#6b8fe0", "#3256b0", "#1d377d", "#2a4999"],
+      frontier: ["#e2efff", "#7fa8e6", "#4874be", "#2d508e", "#3c62a6"],
+      isolated: ["#e5ecf5", "#9db0c9", "#647996", "#465973", "#586d8a"],
+      local: ["#d8e6ff", "#6b8fe0", "#3256b0", "#1d377d", "#2a4999"],
+      external: ["#ffffff", "#eff3f8", "#cdd8e5", "#a3b3c6", "#b8c6d8"],
+      active: ["#fff6e4", "#f0b45d", "#d47922", "#9e4d0c", "#b86016"],
+    };
+    const materialStrokes = {
+      foundational: "#17625a",
+      bridge: "#264596",
+      frontier: "#375ea0",
+      isolated: "#536783",
+      local: "#264596",
+      external: "#8fa3ba",
+      active: "#b66016",
     };
     for (const [kind, colors] of Object.entries(materials)) {
-      radial(kind, [0, 28, 66, 92, 100].map((offset, i) => [offset, colors[i]]),
-        { cx: "50%", cy: "50%", r: "66%", fx: "35%", fy: "28%" });
+      radial(kind, [0, 24, 62, 90, 100].map((offset, i) => [offset, colors[i]]),
+        { cx: "50%", cy: "50%", r: "74%", fx: "34%", fy: "26%" });
     }
-    radial("specular", [[0, "#ffffff", .32], [55, "#ffffff", .11], [100, "#ffffff", 0]]);
-    radial("rim", [[86, "#ffffff", 0], [97, "#ffffff", .18], [100, "#ffffff", .04]]);
-    radial("bounce", [[0, "#eef5ff", .16], [65, "#eef5ff", .05], [100, "#eef5ff", 0]]);
-    radial("shadow", [[0, "#1c3461", .42], [44, "#315288", .18], [100, "#4a6ea8", 0]]);
-    radial("field", [[0, "#b8d2f4", .26], [58, "#dceafb", .16], [100, "#f5f9ff", 0]]);
+    radial("specular", [[0, "#ffffff", .20], [52, "#ffffff", .06], [100, "#ffffff", 0]]);
+    radial("rim", [[84, "#ffffff", 0], [96, "#ffffff", .22], [100, "#ffffff", .05]]);
+    radial("bounce", [[0, "#f4f8ff", .18], [62, "#f4f8ff", .06], [100, "#f4f8ff", 0]]);
+    radial("shadow", [[0, "#1a2c4e", .28], [46, "#365078", .11], [100, "#506c96", 0]]);
+    radial("field", [[0, "#c7d7ec", .16], [56, "#e3ecf7", .08], [100, "#f7f9fd", 0]]);
 
     const field = svgElement("ellipse", { fill: `url(#${id}-field)`, ...decorative });
     const rings = [.54, 1.08, 1.62].map((radius, index) => ({
       radius, ring: svgElement("ellipse", {
-        class: "ex-spatial-contour", opacity: .20 - index * .05, fill: "none", ...decorative,
+        class: "ex-spatial-contour", opacity: .16 - index * .045, fill: "none", ...decorative,
       }),
     }));
     floor.append(field, ...rings.map(({ ring }) => ring));
@@ -321,27 +334,39 @@
       grid.push([[axis, ground, -1.62], [axis, ground, 1.62]]);
     }
     const gridLines = grid.map((_, i) => svgElement("line", {
-      stroke: "#7c9cc2", "stroke-width": .75, opacity: .15 - Math.abs(Math.floor(i / 2) - 6) * .019,
+      stroke: "#8fa5c0", "stroke-width": .65, opacity: .12 - Math.abs(Math.floor(i / 2) - 6) * .015,
     }));
     floor.append(...gridLines);
 
     const peak = graph.nodes.reduce((best, paper) => Math.max(best, safePageRank(paper.pagerank)), .001);
     const nodes = new Map(graph.nodes.map((paper) => {
       const kind = paper.kind === "external_metadata" ? "external" : "local";
+      const role = paper.structural_role;
+      const material = kind === "external"
+        ? "external"
+        : role === "foundational"
+          ? "foundational"
+          : role === "bridge"
+            ? "bridge"
+            : (role === "frontier" || role === "survey_frontier")
+              ? "frontier"
+              : role === "isolated"
+                ? "isolated"
+                : "local";
       const caption = paper.rank == null ? paper.title : `局域排名 ${paper.rank}，${paper.title}`;
       const name = paper.structural_role_label ? `${caption}，${paper.structural_role_label}` : caption;
       const group = action(svgElement("g", { class: "ex-spatial-node" }), name, () => onNode(paper.id), signal);
-      const circle = svgElement("circle", { class: "ex-spatial-ball", "stroke-width": "0.9" });
+      const circle = svgElement("circle", { class: "ex-spatial-ball", "stroke-width": "0.75" });
       const shadow = svgElement("circle", { r: 1, fill: `url(#${id}-shadow)` });
       const stem = svgElement("line", { class: "ex-spatial-stem", ...decorative });
       floor.append(shadow, stem);
       // Unit coordinates let all optical layers follow the projected radius in one write.
       const optics = svgElement("g", { class: "ex-spatial-optics", ...decorative });
       optics.append(
-        svgElement("ellipse", { rx: .52, ry: .18, cy: .68, fill: `url(#${id}-bounce)`, ...decorative }),
+        svgElement("ellipse", { rx: .54, ry: .20, cy: .66, fill: `url(#${id}-bounce)`, ...decorative }),
         svgElement("circle", { r: .99, fill: `url(#${id}-rim)`, ...decorative }),
         svgElement("ellipse", {
-          rx: .46, ry: .30, transform: "translate(-.22 -.32) rotate(-22)",
+          rx: .60, ry: .42, transform: "translate(-.14 -.30) rotate(-18)",
           fill: `url(#${id}-specular)`, ...decorative,
         }),
       );
@@ -354,10 +379,10 @@
       const halo = svgElement("circle", { class: "ex-spatial-halo", fill: "none", ...decorative });
       const rank = svgElement("text", {
         "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle", dy: ".35em",
-        class: "ex-spatial-rank", fill: kind === "external" ? "#263f5b" : "#ffffff", "font-weight": "600",
+        class: "ex-spatial-rank", fill: kind === "external" ? "#22364f" : "#ffffff", "font-weight": "600",
       }, paper.rank == null ? "" : String(paper.rank));
       const title = svgElement("g", { class: "ex-spatial-label", visibility: "hidden" });
-      const plate = svgElement("rect", { y: -13, height: 26, rx: 7 });
+      const plate = svgElement("rect", { y: -13, height: 26, rx: 8 });
       const text = svgElement("text", { "text-anchor": "middle", dy: ".34em" });
       title.append(plate, text);
       group.dataset.nodeId = paper.id;
@@ -365,7 +390,7 @@
       nodeLayer.append(group);
       labelLayer.append(title);
       const radius = 12 + 16 * Math.sqrt(safePageRank(paper.pagerank) / peak);
-      return [paper.id, { paper, point: positions[paper.id], kind, group, circle, optics, halo, shadow, stem, rank, title, text, plate, radius }];
+      return [paper.id, { paper, point: positions[paper.id], kind, material, group, circle, optics, halo, shadow, stem, rank, title, text, plate, radius }];
     }));
 
     const edges = graph.edges.filter((edge) => nodes.has(edge.source) && nodes.has(edge.target)).map((edge, index) => {
@@ -467,13 +492,14 @@
       }
       for (const entry of entries) {
         const active = selected.has(entry.paper.id);
+        const paletteKey = active ? "active" : entry.material;
         entry.active = active;
         entry.muted = hasSelection && !active && !neighbors.has(entry.paper.id);
         entry.group.setAttribute("aria-pressed", String(active));
-        entry.circle.setAttribute("fill", `url(#${id}-${active ? "active" : entry.kind})`);
-        entry.circle.setAttribute("stroke", active ? "#d6721f" : entry.kind === "external" ? "#8ea4bc" : "#2b52c9");
+        entry.circle.setAttribute("fill", `url(#${id}-${paletteKey})`);
+        entry.circle.setAttribute("stroke", materialStrokes[paletteKey] || "#264596");
         entry.circle.setAttribute("stroke-dasharray", entry.kind === "external" ? "3 2.5" : "none");
-        entry.rank.setAttribute("fill", !active && entry.kind === "external" ? "#263f5b" : "#ffffff");
+        entry.rank.setAttribute("fill", !active && entry.kind === "external" ? "#22364f" : "#ffffff");
         entry.title.classList.toggle("is-active", active);
       }
     }
@@ -523,8 +549,8 @@
         stem.setAttribute("y1", screen.y + t * dy);
         stem.setAttribute("x2", origin.x);
         stem.setAttribute("y2", origin.y);
-        stem.setAttribute("opacity", muted ? .07 : active ? .54 : .24);
-        stem.setAttribute("stroke", active ? "#b6682d" : "#476e98");
+        stem.setAttribute("opacity", muted ? .06 : active ? .48 : .18);
+        stem.setAttribute("stroke", active ? "#be6e28" : "#6c84a3");
       }
 
       entries.forEach((entry, i) => {

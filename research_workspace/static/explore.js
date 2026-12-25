@@ -821,11 +821,15 @@
         }
         detail.append(node("p", "ex-muted", paper.kind === "external_metadata" ? "此节点只有公开书目记录，未提供本地全文。" : paper.fulltext_available ? "本地文献，已有可用文字解析。" : "本地文献，尚无可用文字解析。"));
         const numbers = node("div", "ex-node-values");
-        numbers.append(
-          node("span", "", `局域 PageRank ${Number(paper.pagerank || 0).toFixed(4)}`),
-          node("span", "", `介数中心性 ${Number(paper.betweenness || 0).toFixed(4)}`),
-          node("span", "", `被引 ${paper.in_degree || 0} · 引用 ${paper.out_degree || 0}`),
-        );
+        for (const [label, value] of [
+          ["局域 PageRank", Number(paper.pagerank || 0).toFixed(4)],
+          ["介数中心性", Number(paper.betweenness || 0).toFixed(4)],
+          ["引用连通", `被引 ${paper.in_degree || 0} · 引用 ${paper.out_degree || 0}`],
+        ]) {
+          const row = node("span", "ex-node-metric");
+          row.append(node("span", "ex-node-metric-label", label), node("strong", "ex-node-metric-value", value));
+          numbers.append(row);
+        }
         detail.append(numbers);
         if (graph.edges.length && graph.nodes.length >= 2) {
           const pathPanel = node("section", "ex-path-panel");
@@ -938,9 +942,12 @@
           .sort((a, b) => a.rank - b.rank).slice(0, 3);
         for (const paper of ranked) {
           const item = button("", () => openNode(paper.id), "ex-graph-paper");
-          item.append(node("span", "ex-paper-rank", String(paper.rank).padStart(2, "0")),
-            node("span", "ex-graph-paper-title", paper.title));
-          if (paper.structural_role_label) item.append(node("span", `ex-role-badge is-${paper.structural_role || "isolated"}`, paper.structural_role_label));
+          const body = node("span", "ex-graph-paper-body");
+          body.append(node("span", "ex-graph-paper-title", paper.title));
+          if (paper.structural_role_label) {
+            body.append(node("span", `ex-role-badge is-${paper.structural_role || "isolated"}`, paper.structural_role_label));
+          }
+          item.append(node("span", "ex-paper-rank", String(paper.rank).padStart(2, "0")), body);
           list.append(item);
         }
         detail.append(list, node("p", "ex-muted", "排名与结构角色仅反映当前集合拓扑。点击任意论文可追踪到另一篇论文的最短引用脉络并一键对比演进。"));
