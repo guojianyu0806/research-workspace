@@ -16,6 +16,8 @@
 .ex-tabs[data-motion-ready]>.ex-tab.is-active,
 .rm-text-outline nav[data-motion-ready]>.rm-outline-item[aria-current]{background:transparent;border-color:transparent;box-shadow:none}
 .rm-text-outline nav[data-motion-ready]>.rm-outline-item[aria-current]:hover{background:transparent}
-.document-row,.rs-history-item,.rb-block,.rm-preview-block{transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease}
+.document-row,.rs-history-item,.rb-block,.rm-preview-block,.hit-card,.rm-outline-item{transition:background-color 150ms ease,border-color 150ms ease,box-shadow 160ms ease,color 140ms ease,transform 95ms cubic-bezier(.2,0,0,1)}
 .rm-preview-highlight{transition:left var(--selection-duration) var(--selection-easing),top var(--selection-duration) var(--selection-easing),width var(--selection-duration) var(--selection-easing),height var(--selection-duration) var(--selection-easing)}
-@media(prefers-reduced-motion:reduce){.selection-indicator,.motion-group>button,.document-row,.rs-history-item,.rb-block,.rm-preview-block,.rm-preview-highlight{transition:none!important}}
+@keyframes ws-panel-enter{from{opacity:0}to{opacity:1}}
+#moduleRoot>:is(.rm-shell,.rs-shell,.ex-shell),.rm-pane:not([hidden]){animation:ws-panel-enter 160ms var(--selection-easing)}
+@media(prefers-reduced-motion:reduce){.selection-indicator,.motion-group>button,.document-row,.rs-history-item,.rb-block,.rm-preview-block,.rm-preview-highlight,.hit-card,.rm-outline-item{transition:none!important}#moduleRoot>:is(.rm-shell,.rs-shell,.ex-shell),.rm-pane:not([hidden]){animation:none!important}}

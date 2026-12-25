@@ -60,25 +60,57 @@
 
 /* One control language across all modules and dialogs. */
 .button,.rm-button,.rm-small-button,.rs-button,.ex-button,.ms-close,.ms-save { border-radius: 8px; font-weight: 600; }
-.button,.rm-button,.rm-small-button,.rs-button,.ex-button,.ms-close,.ms-save,.reader-control {
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+.button,.rm-button,.rm-small-button,.rs-button,.ex-button,.ms-close,.ms-save,.reader-control,.icon-button,.ex-feedback-button,.rm-tab,.ex-tab,.rm-link-button,.ex-text-button,.text-button {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 160ms ease, transform 95ms cubic-bezier(.2,0,0,1), opacity 140ms ease;
 }
 .button-secondary,.rm-button,.rm-small-button,.rs-button,.ex-button { border-color: var(--line); }
 .rm-button:hover:not(:disabled),.rm-small-button:hover:not(:disabled),.rs-button:hover:not(:disabled),.ex-button:hover:not(:disabled),.ms-close:hover:not(:disabled) {
   color: var(--primary); border-color: var(--accent-line); background: var(--primary-soft);
+  box-shadow: 0 2px 6px rgba(49, 92, 230, 0.1);
 }
 .button-primary,.rm-button.rm-primary,.rs-button.rs-primary,.ex-button.ex-primary,.ms-save {
-  color: #fff; background: var(--primary); border-color: var(--primary); box-shadow: 0 2px 4px #315ce61f;
+  color: #fff; background: var(--primary); border-color: var(--primary); box-shadow: 0 2px 6px rgba(49, 92, 230, 0.2);
 }
 .button-primary:hover:not(:disabled),.rm-button.rm-primary:hover:not(:disabled),.rs-button.rs-primary:hover:not(:disabled),.ex-button.ex-primary:hover:not(:disabled),.ms-save:hover:not(:disabled) {
   background: var(--primary-hover); border-color: var(--primary-hover); color: #fff;
+  box-shadow: 0 5px 14px rgba(49, 92, 230, 0.26);
+  transform: translateY(-1px);
 }
-.button:disabled,.rm-button:disabled,.rm-small-button:disabled,.rs-button:disabled,.ex-button:disabled,.ms-save:disabled {
-  opacity: 1; background: var(--section-tint); border-color: var(--line); color: var(--muted); box-shadow: none;
+.button:active:not(:disabled),.rm-button:active:not(:disabled),.rm-small-button:active:not(:disabled),.rs-button:active:not(:disabled),.ex-button:active:not(:disabled),.ms-close:active:not(:disabled),.ms-save:active:not(:disabled),.reader-control:active:not(:disabled),.icon-button:active:not(:disabled),.ex-feedback-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.975);
+  box-shadow: none;
 }
-.rm-input,.rm-select,.rs-input,.ex-input,.ex-select,.ms-input,.account-dialog input,.input-with-icon { border-radius: 8px; }
-.rm-input:focus,.rm-select:focus,.ex-input:focus,.ex-select:focus { outline-color: var(--primary); border-color: var(--primary); }
+.module-navigation > button:active:not(:disabled),.rm-tab:active:not(:disabled),.ex-tab:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.rm-link-button,.text-button {
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.rm-link-button:hover:not(:disabled),.text-button:hover:not(:disabled) {
+  background: var(--primary-soft);
+  text-decoration: none;
+}
+.rm-link-button:active:not(:disabled),.ex-text-button:active:not(:disabled),.text-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.ex-feedback-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(49, 92, 230, 0.12);
+}
+.button:disabled,.rm-button:disabled,.rm-small-button:disabled,.rs-button:disabled,.ex-button:disabled,.ms-save:disabled,.reader-control:disabled,.icon-button:disabled,[aria-disabled="true"] {
+  opacity: 1; background: var(--section-tint); border-color: var(--line); color: var(--muted); box-shadow: none; cursor: not-allowed; transform: none;
+}
+.rm-link-button:disabled,.ex-text-button:disabled,.text-button:disabled {
+  background: transparent; border-color: transparent;
+}
+.rm-input,.rm-select,.rs-input,.ex-input,.ex-select,.ms-input,.account-dialog input,.input-with-icon {
+  border-radius: 8px;
+  transition: border-color 140ms ease, box-shadow 150ms ease, background-color 140ms ease;
+}
+.rm-input:focus,.rm-select:focus,.ex-input:focus,.ex-select:focus { outline-color: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 3px rgba(49, 92, 230, 0.12); }
 .icon-button { border-radius: 8px; }
+.icon-button:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--accent-line); color: var(--primary); }
 .count-label { color: var(--primary); background: var(--primary-soft); border-radius: 6px; font-weight: 600; }
 
 /* Cards and section headings: a quiet canvas, strong type, useful content. */
@@ -119,8 +151,9 @@
 #workspace>#libraryPanel,#workspace>#evidencePanel { background: var(--surface); }
 #workspace .panel-heading { background: var(--surface); box-shadow: none; border-bottom-color: var(--line); }
 #workspace #evidencePanel .panel-heading { background: var(--evidence-soft); box-shadow: none; }
-#workspace .drop-zone { background: var(--primary-soft); border-color: var(--accent-line); border-radius: 9px; color: var(--primary); }
-#workspace .drop-zone:hover:not(:disabled) { background: #dfe8ff; border-color: var(--primary); }
+#workspace .drop-zone { background: var(--primary-soft); border-color: var(--accent-line); border-radius: 9px; color: var(--primary); transition: background-color 150ms ease, border-color 150ms ease, transform 95ms cubic-bezier(.2,0,0,1), box-shadow 150ms ease; }
+#workspace .drop-zone:hover:not(:disabled) { background: #dfe8ff; border-color: var(--primary); box-shadow: 0 3px 10px rgba(49, 92, 230, 0.12); }
+#workspace .drop-zone:active:not(:disabled) { transform: scale(0.985); }
 #workspace .document-row { background: var(--paper); border-color: var(--line); border-radius: 10px; }
 #workspace .document-row:hover { background: var(--paper); border-color: var(--accent-line); }
 #workspace .document-row.is-selected { background: var(--primary-soft); border-color: var(--accent-line); box-shadow: 0 2px 6px #315ce610; }
@@ -129,7 +162,7 @@
 .document-state.is-completed { color: var(--ready); }
 #workspace .library-footer,#workspace .evidence-footer { background: var(--surface); }
 .reader-control { border-radius: 7px; }
-.reader-control:hover:not(:disabled),.reader-control[aria-expanded=true],.reader-control[aria-pressed=true],#readerReturnButton { border-color: var(--accent-line); }
+.reader-control:hover:not(:disabled),.reader-control[aria-expanded=true],.reader-control[aria-pressed=true],#readerReturnButton { border-color: var(--accent-line); box-shadow: 0 1px 4px rgba(49, 92, 230, 0.1); }
 #readerPanel #readerToolbar { background: var(--surface); }
 #readerToolbar .page-navigation input,#readerToolbar #pageZoom { border-color: var(--line); border-radius: 7px; }
 #readerPanel #readerViewport { background: #e9edf4; }
@@ -154,6 +187,44 @@
 .app-notice.is-error { background: #fff4f5; border-color: #e6b4bd; border-left-color: var(--error); }
 .ms-dialog,.examples-dialog,.account-dialog,.rm-source-dialog { border-color: var(--line); border-radius: 16px; box-shadow: 0 24px 80px #1c274040; }
 .ms-dialog::backdrop,.examples-dialog::backdrop,.account-dialog::backdrop,.rm-source-dialog::backdrop { background: #15233d70; backdrop-filter: blur(3px); }
+@keyframes ws-dialog-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ws-backdrop-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ws-popover-enter {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+:is(.ms-dialog,.examples-dialog,.account-dialog,.rm-source-dialog,.dedup-dialog)[open] {
+  animation: ws-dialog-enter 185ms cubic-bezier(.2,0,0,1) both;
+}
+:is(.ms-dialog,.examples-dialog,.account-dialog,.rm-source-dialog,.dedup-dialog)[open]::backdrop {
+  animation: ws-backdrop-enter 180ms ease-out both;
+}
+.reader-adjust-popover:not([hidden]) {
+  animation: ws-popover-enter 150ms cubic-bezier(.2,0,0,1) both;
+}
+.examples-paper,.examples-scenario,.ex-paper-card,.ex-subscription-card {
+  transition: border-color 150ms ease, box-shadow 170ms ease, background-color 150ms ease;
+}
+.examples-paper:hover,.examples-scenario:hover,.ex-paper-card:hover,.ex-subscription-card:hover {
+  border-color: var(--accent-line);
+  box-shadow: 0 6px 18px rgba(35, 61, 112, 0.09);
+}
+.document-row:active:not(:disabled),.hit-card:active:not(:disabled),.rm-outline-item:active:not(:disabled),.rs-history-item:active:not(:disabled) {
+  transform: scale(0.99);
+}
+details > summary {
+  border-radius: 6px;
+  transition: color 130ms ease, background-color 130ms ease;
+}
+details > summary:hover {
+  color: var(--primary);
+}
 .examples-paper { background: var(--surface); border-radius: 10px; }
 .examples-scenario { border-radius: 10px; }
 .examples-eyebrow { font-size: 14px; color: var(--primary); }
@@ -165,5 +236,15 @@
   #moduleRoot>:is(.rm-shell,.rs-shell,.ex-shell)>:is(.rm-header,.rs-heading,.ex-heading) h2 { font-size: 23px; }
 }
 @media(prefers-reduced-motion:reduce) {
-  .button,.rm-button,.rm-small-button,.rs-button,.ex-button,.ms-close,.ms-save,.reader-control { transition: none; }
+  .button,.rm-button,.rm-small-button,.rs-button,.ex-button,.ms-close,.ms-save,.reader-control,.icon-button,.ex-feedback-button,.rm-tab,.ex-tab,.rm-link-button,.ex-text-button,.text-button,.examples-paper,.examples-scenario,.ex-paper-card,.ex-subscription-card,.rm-input,.rm-select,.rs-input,.ex-input,.ex-select,.ms-input,.account-dialog input,.input-with-icon,details > summary {
+    transition: none !important;
+  }
+  :is(.ms-dialog,.examples-dialog,.account-dialog,.rm-source-dialog,.dedup-dialog)[open],
+  :is(.ms-dialog,.examples-dialog,.account-dialog,.rm-source-dialog,.dedup-dialog)[open]::backdrop,
+  .reader-adjust-popover:not([hidden]) {
+    animation: none !important;
+  }
+  .button:hover,.button:active,.rm-button:hover,.rm-button:active,.rm-small-button:active,.rs-button:hover,.rs-button:active,.ex-button:hover,.ex-button:active,.ms-save:hover,.ms-save:active,.reader-control:active,.icon-button:active,.ex-feedback-button:hover,.ex-feedback-button:active,.module-navigation > button:active,.rm-tab:active,.ex-tab:active,.rm-link-button:active,.ex-text-button:active,.text-button:active,.document-row:active,.hit-card:active,.rm-outline-item:active,.rs-history-item:active {
+    transform: none !important;
+  }
 }

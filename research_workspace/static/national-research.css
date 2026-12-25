@@ -526,6 +526,29 @@
   overflow-wrap: anywhere;
 }
 
+.rs-shell .rs-link {
+  border-radius: 6px;
+  transition: color 140ms ease, background-color 140ms ease, transform 95ms var(--nr-ease);
+}
+
+.rs-shell .rs-link:hover:not([aria-disabled="true"]) {
+  background: var(--nr-accent-soft);
+}
+
+.rs-shell .rs-link:active:not([aria-disabled="true"]) {
+  transform: scale(0.98);
+}
+
+.rs-shell .rs-guardrail-stage,
+.rs-shell .rs-guardrail-metric {
+  transition: border-color 140ms ease, box-shadow 150ms ease, background-color 140ms ease;
+}
+
+.rs-shell .rs-guardrail-stage:hover {
+  border-color: var(--nr-accent-line);
+  box-shadow: 0 2px 8px rgba(49, 92, 230, 0.08);
+}
+
 .rs-shell .rs-proposal {
   border: 1px solid #edd6b5;
   border-left: 3.5px solid var(--nr-evidence);
