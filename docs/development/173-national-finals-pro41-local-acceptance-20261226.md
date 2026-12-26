@@ -58,3 +58,5 @@
 补跑了实际公开代码关联检查。Sentence-BERT 和 BERT 两篇论文的 arXiv 元数据、PDF 下载、解析和原文代码链接提取均完成，共发现 5 个 GitHub 链接。GitHub 只读核验全部因连接超时保持 `unverified`，`verified_count` 为 0，没有克隆仓库或执行外部代码。原始结果位于 `artifacts/code-verification/20261226T011707844632Z/results.json`。
 
 补做了 Transformer 真实 PDF 第 1 页翻译回环。20 个原文块由 `deepseek-flash` 完成翻译，共 20 次请求和 9,369 个 Token。63 项页级检查通过，包含固定解析版本、原文块顺序、页码与坐标、数字集合、保护标记和 `attention => 注意力` 术语表。该结果只覆盖一页，不能代表整篇论文的专业翻译质量。回执和检查文件位于 `artifacts/national-finals-pro41-20261226/pro41-page-translation.json` 与 `page-translation-checks.json`。
+
+又做了 1 次中文问题到英文论文的真实检索回环。4.1 Flash 生成 2 组英文检索词，共 791 个 Token，返回 11 个固定版本证据块。5 项双语检索检查通过，查询词、扩展状态和来源版本均已保存。该结果只覆盖 Transformer 单篇样本，不代表通用跨语言召回率。回执位于 `artifacts/national-finals-pro41-20261226/pro41-bilingual-retrieval.json`。
