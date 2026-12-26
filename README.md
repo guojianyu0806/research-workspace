@@ -193,3 +193,5 @@
 同日，在 Docker 网络恢复后再次执行公开代码关联检查。两篇公开论文的元数据、PDF 下载和解析完成，共提取 5 个 GitHub 代码链接；5 个只读核验仍均为 `ConnectTimeout` 或未完成核验，`verified_count=0`。这条结果没有把网络局部恢复误判为 GitHub 代码核验完成，详见 [公开代码关联复测记录](docs/development/175-public-code-retry-boundary-20261226.md)。
 
 同日补做 Transformer v7 第 2 页翻译回环。13 个原文块、13 次 `deepseek-flash` 请求和 7,588 个服务商 Token 完成，14 项页级与跨页术语检查通过。第 1、2 页合并核对中 `attention`/`注意力` 和 `Transformer` 的计数一致，证据仍只覆盖两页，不能扩展为整篇翻译质量结论。
+
+补充的代理路径重试显示，5 个 GitHub 代码链接均返回 HTTP 403（API 限流），此前直连路径为 `ConnectTimeout`。网页可达只证明页面存在，不能替代仓库身份、README 关联、许可证和源码结构的 API 核验，因此 `verified_count` 继续保持 0，详见 [公开代码核验代理路径复测记录](docs/development/176-public-code-proxy-boundary-20261226.md)。
