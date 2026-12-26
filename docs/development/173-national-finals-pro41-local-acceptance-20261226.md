@@ -50,3 +50,5 @@
 国赛工作树又执行了 119 项模型协议、流式输出、用量记录、Future Work 正文和条件筛选夹具测试，结果为 119 passed、0 failed。`pip check` 返回 `No broken requirements found`。
 
 前端契约回归另外通过 19 项，覆盖国赛工作台入口、图谱交互、图表溯源和窄屏行为的静态契约。
+
+隔离本地服务入口复测通过，`/api/health`、`/api/capabilities` 和 `/api/documents` 均返回 200。复制的数据目录包含 12 篇已解析文献，按启动脚本配置 OCR 后能力接口报告 `eng+chi_sim` 可用，服务退出时两个 worker 均已停止。该检查覆盖本地启动入口，不代表公网部署验收。
