@@ -70,3 +70,5 @@
 本地版本比较复测 27/27 项通过。公开 Transformer v1/v7 检出 158 处受来源绑定的真实差异，内容修改夹具检出 2 处差异，单纯分块变化保持 0 处正文修订，历史解析记录和原页定位均保留。结果位于 `artifacts/national-finals-pro41-20261226/local-versions-results.json`。
 
 实际执行 `docker compose -f compose.submission.yaml build` 时，Docker CLI 返回 `dockerDesktopLinuxEngine` named pipe 不存在。当前主机只有 Docker CLI 和 Compose，Docker 引擎未启动或未安装，因此镜像构建尚未完成。该失败已留存为部署环境阻塞，不把 Compose 配置解析通过写成容器构建通过。
+
+重新访问官方赛道详情接口后确认，当前公开响应状态为 200，但资料包入口仍只有二维码图片，没有直接 PDF 或 ZIP。二维码解析结果指向企业微信联系页，页面标题为“企业微信”，后续需要人工扫描或企业微信会话才能继续。接口、图片和二维码目标已记录在 `artifacts/national-finals-pro41-20261226/official-material-source.json`。
