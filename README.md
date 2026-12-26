@@ -173,3 +173,5 @@
 - **高频科研体验与干净仓库全绿回归**：空库欢迎卡新增「打开演示示例」入口，文献管理新增 BibTeX / GB/T 7714 引文草稿一键复制与本页文字「针对此段提问」跳转；为依赖可选未跟踪教材样本的测试补齐条件 `pytest.skip` 保护，全仓回归 `pytest -o addopts='' -q` 取得 **1350 passed, 114 skipped, 0 failed**（1 warning，344.00s）。真实 34 份 Prompt 版本演进与护栏审计对照整理见[国赛 Prompt 审计说明](docs/national-finals-prompt-audit.md)。官方资料包实测、真实 Pro 复测与公网最终部署仍按既有阶段边界保留为待验收项。
 
 2026年12月26日国赛版使用 DeepSeek V4.1 Flash 的 API 别名 `deepseek-flash` 完成一次隔离复测。Transformer 单篇问答、Transformer 与 BERT 跨文比较、短文本翻译均完成，21 次模型请求共报告 103,230 个 Token，引用与局部修复状态已保存。Future Work 任务完成了候选方向、实时查询、全文计划和条件筛选流程，但本机 arXiv 实时查询超时，方向按证据不足保留。相同隔离阶段新增 OCR、递归扫描公式、等号链、栅格表格、多语模型探针、前端契约和本地服务入口检查，结果见 [国赛版 4.1 Flash 与本地复测记录](docs/development/173-national-finals-pro41-local-acceptance-20261226.md)。密钥未写入项目文件或 Git。官方资料包、公网部署、真实外部代码核验、整篇翻译质量和长期追踪仍待外部条件验收。
+
+同日又完成 Transformer 第 1 页的真实 4.1 Flash 翻译回环，20 个原文块、20 次模型请求和 63 项页级来源与保护检查通过。证据只覆盖该页，整篇翻译质量仍按阶段记录保留待验收。
