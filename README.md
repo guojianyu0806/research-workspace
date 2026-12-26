@@ -191,3 +191,5 @@
 随后在同一主机恢复网络后完成一次真实提交容器验收：`python:3.12-slim` 成功拉取，`docker compose -f compose.submission.yaml build` 构建 `ai-research:latest` 成功，容器启动后 `/api/health`、`/api/capabilities` 和 `/api/documents` 均返回 200，检查结束后已清理临时容器、网络和卷。该证据仅覆盖本机 Compose 构建与冒烟检查，不等于公网部署或评审账号验收，详见 [提交镜像与容器启动验收记录](docs/development/174-national-finals-container-acceptance-20261226.md)。
 
 同日，在 Docker 网络恢复后再次执行公开代码关联检查。两篇公开论文的元数据、PDF 下载和解析完成，共提取 5 个 GitHub 代码链接；5 个只读核验仍均为 `ConnectTimeout` 或未完成核验，`verified_count=0`。这条结果没有把网络局部恢复误判为 GitHub 代码核验完成，详见 [公开代码关联复测记录](docs/development/175-public-code-retry-boundary-20261226.md)。
+
+同日补做 Transformer v7 第 2 页翻译回环。13 个原文块、13 次 `deepseek-flash` 请求和 7,588 个服务商 Token 完成，14 项页级与跨页术语检查通过。第 1、2 页合并核对中 `attention`/`注意力` 和 `Transformer` 的计数一致，证据仍只覆盖两页，不能扩展为整篇翻译质量结论。
