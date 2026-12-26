@@ -66,3 +66,5 @@
 在相同隔离样本上重跑了语义去重验收，53/53 项通过。Transformer v1/v7 和修改元数据副本被判为同作品候选，BERT、RAG 及误导性文件名保持冲突阻断，确认、历史引用、撤销和缓存复用均通过，未自动合并主库文献。该结果覆盖受控样本和人工确认流程，不代表任意跨语言文献身份识别。结果位于 `artifacts/national-finals-pro41-20261226/semantic-dedup-results.json`。
 
 订阅恢复脚本也完成了新的真实公开来源检查。首次到期检查、重启后未重复检查、注入超时、上次成功时间保留和网络恢复均通过，结果明确标注为模拟时间推进和一次公开来源恢复验证，不代表多日自然发布增量。结果位于 `artifacts/national-finals-pro41-20261226/subscription-recovery-results.json`。
+
+本地版本比较复测 27/27 项通过。公开 Transformer v1/v7 检出 158 处受来源绑定的真实差异，内容修改夹具检出 2 处差异，单纯分块变化保持 0 处正文修订，历史解析记录和原页定位均保留。结果位于 `artifacts/national-finals-pro41-20261226/local-versions-results.json`。
