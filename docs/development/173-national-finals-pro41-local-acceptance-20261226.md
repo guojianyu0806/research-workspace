@@ -72,3 +72,7 @@
 实际执行 `docker compose -f compose.submission.yaml build` 时，Docker CLI 返回 `dockerDesktopLinuxEngine` named pipe 不存在。当前主机只有 Docker CLI 和 Compose，Docker 引擎未启动或未安装，因此镜像构建尚未完成。该失败已留存为部署环境阻塞，不把 Compose 配置解析通过写成容器构建通过。
 
 重新访问官方赛道详情接口后确认，当前公开响应状态为 200，但资料包入口仍只有二维码图片，没有直接 PDF 或 ZIP。二维码解析结果指向企业微信联系页，页面标题为“企业微信”，后续需要人工扫描或企业微信会话才能继续。接口、图片和二维码目标已记录在 `artifacts/national-finals-pro41-20261226/official-material-source.json`。
+
+随后启动 Docker Desktop 并重新执行镜像构建。Docker 引擎已就绪，构建在拉取 `python:3.12-slim` 时因 `auth.docker.io` 连接超时失败。公开镜像网络仍是部署构建阻塞，Compose 文件本身已经通过解析。
+
+根据用户对官方二维码的实际核验，赛道公开页面没有提供可下载的 PDF、ZIP 或训练集。二维码指向企业微信客服页面，官方资料包在当前任务中按“未提供公开数据集”处理，后续验收继续使用项目自有公开论文和受控夹具。
