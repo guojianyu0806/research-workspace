@@ -48,3 +48,5 @@
 ## 追加协议回归
 
 国赛工作树又执行了 119 项模型协议、流式输出、用量记录、Future Work 正文和条件筛选夹具测试，结果为 119 passed、0 failed。`pip check` 返回 `No broken requirements found`。
+
+前端契约回归另外通过 19 项，覆盖国赛工作台入口、图谱交互、图表溯源和窄屏行为的静态契约。
