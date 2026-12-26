@@ -187,3 +187,5 @@
 本地版本比较在公开 Transformer v1/v7 和受控修改、分块夹具上重新通过 27/27 项检查，历史解析记录与原页定位均保留。
 
 官方资料入口已重新核对。公开赛道接口没有提供可下载的 PDF、ZIP 或训练集，二维码指向企业微信客服页面。结合实际扫码结果，本项目后续使用自有公开论文和受控夹具进行验收，不再把官方资料包视为待获取数据集。Docker 镜像构建已启动本机引擎，但 Docker Hub 基础镜像拉取因网络超时中断。
+
+随后在同一主机恢复网络后完成一次真实提交容器验收：`python:3.12-slim` 成功拉取，`docker compose -f compose.submission.yaml build` 构建 `ai-research:latest` 成功，容器启动后 `/api/health`、`/api/capabilities` 和 `/api/documents` 均返回 200，检查结束后已清理临时容器、网络和卷。该证据仅覆盖本机 Compose 构建与冒烟检查，不等于公网部署或评审账号验收，详见 [提交镜像与容器启动验收记录](docs/development/174-national-finals-container-acceptance-20261226.md)。

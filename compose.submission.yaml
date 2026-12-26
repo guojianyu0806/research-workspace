@@ -1,4 +1,4 @@
-# Local configuration draft. No Docker build, public deployment or acceptance performed.
+# Local submission configuration. Public deployment and external acceptance remain out of scope here.
 services:
   research:
     build:
