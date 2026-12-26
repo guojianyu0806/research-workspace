@@ -54,3 +54,5 @@
 隔离本地服务入口复测通过，`/api/health`、`/api/capabilities` 和 `/api/documents` 均返回 200。复制的数据目录包含 12 篇已解析文献，按启动脚本配置 OCR 后能力接口报告 `eng+chi_sim` 可用，服务退出时两个 worker 均已停止。该检查覆盖本地启动入口，不代表公网部署验收。
 
 `docker compose -f compose.submission.yaml config --quiet` 通过，说明提交草案的 Compose 结构可被当前 Docker Compose 解析。本轮没有构建镜像、启动容器或发布公网服务，因此部署可用性仍待真实环境验证。
+
+补跑了实际公开代码关联检查。Sentence-BERT 和 BERT 两篇论文的 arXiv 元数据、PDF 下载、解析和原文代码链接提取均完成，共发现 5 个 GitHub 链接。GitHub 只读核验全部因连接超时保持 `unverified`，`verified_count` 为 0，没有克隆仓库或执行外部代码。原始结果位于 `artifacts/code-verification/20261226T011707844632Z/results.json`。
