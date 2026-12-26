@@ -195,3 +195,5 @@
 同日补做 Transformer v7 第 2 页翻译回环。13 个原文块、13 次 `deepseek-flash` 请求和 7,588 个服务商 Token 完成，14 项页级与跨页术语检查通过。第 1、2 页合并核对中 `attention`/`注意力` 和 `Transformer` 的计数一致，证据仍只覆盖两页，不能扩展为整篇翻译质量结论。
 
 补充的代理路径重试显示，5 个 GitHub 代码链接均返回 HTTP 403（API 限流），此前直连路径为 `ConnectTimeout`。网页可达只证明页面存在，不能替代仓库身份、README 关联、许可证和源码结构的 API 核验，因此 `verified_count` 继续保持 0，详见 [公开代码核验代理路径复测记录](docs/development/176-public-code-proxy-boundary-20261226.md)。
+
+容器验收又补做了真实公开 PDF 导入链路：8 页 Ragas PDF 上传返回 202，容器内异步解析完成 8/8 页、0 失败页，`current_run` 和 `available_run` 均为 `completed`，结束后已清理临时卷。该项仍不覆盖公网、HTTPS、评审账号或真实模型调用，详见 [容器公开 PDF 导入验收记录](docs/development/177-national-finals-container-import-20261226.md)。
